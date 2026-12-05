@@ -83,7 +83,7 @@ def load_wheels(path):
         wheel = {}
 
         for pc in range(12):
-            wheel[pc] = int(row[str(pc)])
+            wheel[pc] = float(row[str(pc)])
 
         wheels[fifths] = wheel
 
