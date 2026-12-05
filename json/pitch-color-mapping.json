@@ -1,0 +1,758 @@
+[
+  {
+    "level": 100,
+    "hue": "Red",
+    "oklch": "oklch(0.97 0.02 0)",
+    "hex": "#fff0f4",
+    "pitch": 108
+  },
+  {
+    "level": 200,
+    "hue": "Red",
+    "oklch": "oklch(0.92 0.04 0)",
+    "hex": "#fddae3",
+    "pitch": 96
+  },
+  {
+    "level": 300,
+    "hue": "Red",
+    "oklch": "oklch(0.86 0.08 0)",
+    "hex": "#febccf",
+    "pitch": 84
+  },
+  {
+    "level": 400,
+    "hue": "Red",
+    "oklch": "oklch(0.8 0.11 0)",
+    "hex": "#f89fbb",
+    "pitch": 72
+  },
+  {
+    "level": 500,
+    "hue": "Red",
+    "oklch": "oklch(0.73 0.16 0)",
+    "hex": "#f678a4",
+    "pitch": 60
+  },
+  {
+    "level": 600,
+    "hue": "Red",
+    "oklch": "oklch(0.63 0.14 0)",
+    "hex": "#cb6186",
+    "pitch": 48
+  },
+  {
+    "level": 700,
+    "hue": "Red",
+    "oklch": "oklch(0.54 0.12 0)",
+    "hex": "#a54d6c",
+    "pitch": 36
+  },
+  {
+    "level": 800,
+    "hue": "Red",
+    "oklch": "oklch(0.42 0.09 0)",
+    "hex": "#74364b",
+    "pitch": 24
+  },
+  {
+    "level": 900,
+    "hue": "Red",
+    "oklch": "oklch(0.31 0.07 0)",
+    "hex": "#4c1f2f",
+    "pitch": 12
+  },
+  {
+    "level": 100,
+    "hue": "Mustard",
+    "oklch": "oklch(0.97 0.02 30)",
+    "hex": "#fff1ed",
+    "pitch": 115
+  },
+  {
+    "level": 200,
+    "hue": "Mustard",
+    "oklch": "oklch(0.92 0.04 30)",
+    "hex": "#fedbd5",
+    "pitch": 103
+  },
+  {
+    "level": 300,
+    "hue": "Mustard",
+    "oklch": "oklch(0.86 0.08 30)",
+    "hex": "#ffbeb2",
+    "pitch": 91
+  },
+  {
+    "level": 400,
+    "hue": "Mustard",
+    "oklch": "oklch(0.8 0.11 30)",
+    "hex": "#fda293",
+    "pitch": 79
+  },
+  {
+    "level": 500,
+    "hue": "Mustard",
+    "oklch": "oklch(0.72 0.16 30)",
+    "hex": "#f87966",
+    "pitch": 67
+  },
+  {
+    "level": 600,
+    "hue": "Mustard",
+    "oklch": "oklch(0.63 0.14 30)",
+    "hex": "#d06454",
+    "pitch": 55
+  },
+  {
+    "level": 700,
+    "hue": "Mustard",
+    "oklch": "oklch(0.53 0.12 30)",
+    "hex": "#a64d40",
+    "pitch": 43
+  },
+  {
+    "level": 800,
+    "hue": "Mustard",
+    "oklch": "oklch(0.42 0.09 30)",
+    "hex": "#76382e",
+    "pitch": 31
+  },
+  {
+    "level": 900,
+    "hue": "Mustard",
+    "oklch": "oklch(0.31 0.07 30)",
+    "hex": "#4e211a",
+    "pitch": 19
+  },
+  {
+    "level": 100,
+    "hue": "Bronze",
+    "oklch": "oklch(0.97 0.02 60)",
+    "hex": "#fff2e8",
+    "pitch": 110
+  },
+  {
+    "level": 200,
+    "hue": "Bronze",
+    "oklch": "oklch(0.92 0.04 60)",
+    "hex": "#f9dfcb",
+    "pitch": 98
+  },
+  {
+    "level": 300,
+    "hue": "Bronze",
+    "oklch": "oklch(0.86 0.08 60)",
+    "hex": "#f9c59c",
+    "pitch": 86
+  },
+  {
+    "level": 400,
+    "hue": "Bronze",
+    "oklch": "oklch(0.79 0.11 60)",
+    "hex": "#efa970",
+    "pitch": 74
+  },
+  {
+    "level": 500,
+    "hue": "Bronze",
+    "oklch": "oklch(0.72 0.16 60)",
+    "hex": "#eb881f",
+    "pitch": 62
+  },
+  {
+    "level": 600,
+    "hue": "Bronze",
+    "oklch": "oklch(0.62 0.14 60)",
+    "hex": "#c26e12",
+    "pitch": 50
+  },
+  {
+    "level": 700,
+    "hue": "Bronze",
+    "oklch": "oklch(0.53 0.12 60)",
+    "hex": "#9d580c",
+    "pitch": 38
+  },
+  {
+    "level": 800,
+    "hue": "Bronze",
+    "oklch": "oklch(0.42 0.09 60)",
+    "hex": "#703f0e",
+    "pitch": 26
+  },
+  {
+    "level": 900,
+    "hue": "Bronze",
+    "oklch": "oklch(0.3 0.07 60)",
+    "hex": "#472400",
+    "pitch": 14
+  },
+  {
+    "level": 100,
+    "hue": "Azure",
+    "oklch": "oklch(0.96 0.02 90)",
+    "hex": "#f7f2e3",
+    "pitch": 117
+  },
+  {
+    "level": 200,
+    "hue": "Azure",
+    "oklch": "oklch(0.92 0.04 90)",
+    "hex": "#efe4c7",
+    "pitch": 105
+  },
+  {
+    "level": 300,
+    "hue": "Azure",
+    "oklch": "oklch(0.85 0.08 90)",
+    "hex": "#e2cc91",
+    "pitch": 93
+  },
+  {
+    "level": 400,
+    "hue": "Azure",
+    "oklch": "oklch(0.79 0.11 90)",
+    "hex": "#d6b763",
+    "pitch": 81
+  },
+  {
+    "level": 500,
+    "hue": "Azure",
+    "oklch": "oklch(0.71 0.16 90)",
+    "hex": "#c89b00",
+    "pitch": 69
+  },
+  {
+    "level": 600,
+    "hue": "Azure",
+    "oklch": "oklch(0.61 0.14 90)",
+    "hex": "#a47e00",
+    "pitch": 57
+  },
+  {
+    "level": 700,
+    "hue": "Azure",
+    "oklch": "oklch(0.52 0.12 90)",
+    "hex": "#846400",
+    "pitch": 45
+  },
+  {
+    "level": 800,
+    "hue": "Azure",
+    "oklch": "oklch(0.41 0.09 90)",
+    "hex": "#5d4700",
+    "pitch": 33
+  },
+  {
+    "level": 900,
+    "hue": "Azure",
+    "oklch": "oklch(0.3 0.07 90)",
+    "hex": "#3b2b00",
+    "pitch": 21
+  },
+  {
+    "level": 100,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.96 0.02 120)",
+    "hex": "#f0f4e5",
+    "pitch": 112
+  },
+  {
+    "level": 200,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.91 0.04 120)",
+    "hex": "#dde6c8",
+    "pitch": 100
+  },
+  {
+    "level": 300,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.85 0.08 120)",
+    "hex": "#c7d69b",
+    "pitch": 88
+  },
+  {
+    "level": 400,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.78 0.11 120)",
+    "hex": "#aec26f",
+    "pitch": 76
+  },
+  {
+    "level": 500,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.7 0.16 120)",
+    "hex": "#92ac18",
+    "pitch": 64
+  },
+  {
+    "level": 600,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.6 0.14 120)",
+    "hex": "#768b09",
+    "pitch": 52
+  },
+  {
+    "level": 700,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.52 0.12 120)",
+    "hex": "#617209",
+    "pitch": 40
+  },
+  {
+    "level": 800,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.41 0.09 120)",
+    "hex": "#44510d",
+    "pitch": 28
+  },
+  {
+    "level": 900,
+    "hue": "Fuchsia",
+    "oklch": "oklch(0.3 0.07 120)",
+    "hex": "#2a3201",
+    "pitch": 16
+  },
+  {
+    "level": 100,
+    "hue": "Green",
+    "oklch": "oklch(0.96 0.02 150)",
+    "hex": "#e9f6eb",
+    "pitch": 119
+  },
+  {
+    "level": 200,
+    "hue": "Green",
+    "oklch": "oklch(0.91 0.04 150)",
+    "hex": "#cfe9d4",
+    "pitch": 107
+  },
+  {
+    "level": 300,
+    "hue": "Green",
+    "oklch": "oklch(0.84 0.08 150)",
+    "hex": "#a6daaf",
+    "pitch": 95
+  },
+  {
+    "level": 400,
+    "hue": "Green",
+    "oklch": "oklch(0.77 0.11 150)",
+    "hex": "#7fc88f",
+    "pitch": 83
+  },
+  {
+    "level": 500,
+    "hue": "Green",
+    "oklch": "oklch(0.69 0.16 150)",
+    "hex": "#3fb663",
+    "pitch": 71
+  },
+  {
+    "level": 600,
+    "hue": "Green",
+    "oklch": "oklch(0.6 0.14 150)",
+    "hex": "#319751",
+    "pitch": 59
+  },
+  {
+    "level": 700,
+    "hue": "Green",
+    "oklch": "oklch(0.51 0.12 150)",
+    "hex": "#25793f",
+    "pitch": 47
+  },
+  {
+    "level": 800,
+    "hue": "Green",
+    "oklch": "oklch(0.4 0.09 150)",
+    "hex": "#1b552c",
+    "pitch": 35
+  },
+  {
+    "level": 900,
+    "hue": "Green",
+    "oklch": "oklch(0.29 0.07 150)",
+    "hex": "#093517",
+    "pitch": 23
+  },
+  {
+    "level": 100,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.96 0.02 180)",
+    "hex": "#e4f7f2",
+    "pitch": 114
+  },
+  {
+    "level": 200,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.91 0.04 180)",
+    "hex": "#c6ebe2",
+    "pitch": 102
+  },
+  {
+    "level": 300,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.84 0.08 180)",
+    "hex": "#8fdccc",
+    "pitch": 90
+  },
+  {
+    "level": 400,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.77 0.11 180)",
+    "hex": "#56cbb7",
+    "pitch": 78
+  },
+  {
+    "level": 500,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.68 0.16 180)",
+    "hex": "#00b49c",
+    "pitch": 66
+  },
+  {
+    "level": 600,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.59 0.14 180)",
+    "hex": "#009580",
+    "pitch": 54
+  },
+  {
+    "level": 700,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.51 0.12 180)",
+    "hex": "#007a68",
+    "pitch": 42
+  },
+  {
+    "level": 800,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.4 0.09 180)",
+    "hex": "#005749",
+    "pitch": 30
+  },
+  {
+    "level": 900,
+    "hue": "Turquoise",
+    "oklch": "oklch(0.29 0.07 180)",
+    "hex": "#00362d",
+    "pitch": 18
+  },
+  {
+    "level": 100,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.96 0.02 210)",
+    "hex": "#e3f6f9",
+    "pitch": 109
+  },
+  {
+    "level": 200,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.91 0.04 210)",
+    "hex": "#c4e9f0",
+    "pitch": 97
+  },
+  {
+    "level": 300,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.84 0.08 210)",
+    "hex": "#8ad9e7",
+    "pitch": 85
+  },
+  {
+    "level": 400,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.78 0.11 210)",
+    "hex": "#51cade",
+    "pitch": 73
+  },
+  {
+    "level": 500,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.69 0.16 210)",
+    "hex": "#00b1ca",
+    "pitch": 61
+  },
+  {
+    "level": 600,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.6 0.14 210)",
+    "hex": "#0093a9",
+    "pitch": 49
+  },
+  {
+    "level": 700,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.51 0.12 210)",
+    "hex": "#007688",
+    "pitch": 37
+  },
+  {
+    "level": 800,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.4 0.09 210)",
+    "hex": "#005462",
+    "pitch": 25
+  },
+  {
+    "level": 900,
+    "hue": "Pelorus",
+    "oklch": "oklch(0.29 0.07 210)",
+    "hex": "#00343e",
+    "pitch": 13
+  },
+  {
+    "level": 100,
+    "hue": "Steel",
+    "oklch": "oklch(0.96 0.02 240)",
+    "hex": "#e6f4fe",
+    "pitch": 116
+  },
+  {
+    "level": 200,
+    "hue": "Steel",
+    "oklch": "oklch(0.92 0.04 240)",
+    "hex": "#cee9fd",
+    "pitch": 104
+  },
+  {
+    "level": 300,
+    "hue": "Steel",
+    "oklch": "oklch(0.85 0.08 240)",
+    "hex": "#9ed5fd",
+    "pitch": 92
+  },
+  {
+    "level": 400,
+    "hue": "Steel",
+    "oklch": "oklch(0.78 0.11 240)",
+    "hex": "#71c1f7",
+    "pitch": 80
+  },
+  {
+    "level": 500,
+    "hue": "Steel",
+    "oklch": "oklch(0.7 0.16 240)",
+    "hex": "#02a9f7",
+    "pitch": 68
+  },
+  {
+    "level": 600,
+    "hue": "Steel",
+    "oklch": "oklch(0.61 0.14 240)",
+    "hex": "#008cce",
+    "pitch": 56
+  },
+  {
+    "level": 700,
+    "hue": "Steel",
+    "oklch": "oklch(0.52 0.12 240)",
+    "hex": "#0070a6",
+    "pitch": 44
+  },
+  {
+    "level": 800,
+    "hue": "Steel",
+    "oklch": "oklch(0.41 0.09 240)",
+    "hex": "#085076",
+    "pitch": 32
+  },
+  {
+    "level": 900,
+    "hue": "Steel",
+    "oklch": "oklch(0.3 0.07 240)",
+    "hex": "#00314d",
+    "pitch": 20
+  },
+  {
+    "level": 100,
+    "hue": "Neon",
+    "oklch": "oklch(0.96 0.02 270)",
+    "hex": "#ecf2ff",
+    "pitch": 111
+  },
+  {
+    "level": 200,
+    "hue": "Neon",
+    "oklch": "oklch(0.92 0.04 270)",
+    "hex": "#dae4ff",
+    "pitch": 99
+  },
+  {
+    "level": 300,
+    "hue": "Neon",
+    "oklch": "oklch(0.85 0.08 270)",
+    "hex": "#b9ccff",
+    "pitch": 87
+  },
+  {
+    "level": 400,
+    "hue": "Neon",
+    "oklch": "oklch(0.79 0.11 270)",
+    "hex": "#9fb7ff",
+    "pitch": 75
+  },
+  {
+    "level": 500,
+    "hue": "Neon",
+    "oklch": "oklch(0.71 0.16 270)",
+    "hex": "#7b9aff",
+    "pitch": 63
+  },
+  {
+    "level": 600,
+    "hue": "Neon",
+    "oklch": "oklch(0.62 0.14 270)",
+    "hex": "#667fda",
+    "pitch": 51
+  },
+  {
+    "level": 700,
+    "hue": "Neon",
+    "oklch": "oklch(0.53 0.12 270)",
+    "hex": "#5166b1",
+    "pitch": 39
+  },
+  {
+    "level": 800,
+    "hue": "Neon",
+    "oklch": "oklch(0.41 0.09 270)",
+    "hex": "#37477b",
+    "pitch": 27
+  },
+  {
+    "level": 900,
+    "hue": "Neon",
+    "oklch": "oklch(0.3 0.07 270)",
+    "hex": "#202b51",
+    "pitch": 15
+  },
+  {
+    "level": 100,
+    "hue": "Violet",
+    "oklch": "oklch(0.97 0.02 300)",
+    "hex": "#f7f2ff",
+    "pitch": 118
+  },
+  {
+    "level": 200,
+    "hue": "Violet",
+    "oklch": "oklch(0.92 0.04 300)",
+    "hex": "#e8dffc",
+    "pitch": 106
+  },
+  {
+    "level": 300,
+    "hue": "Violet",
+    "oklch": "oklch(0.86 0.08 300)",
+    "hex": "#d9c6fe",
+    "pitch": 94
+  },
+  {
+    "level": 400,
+    "hue": "Violet",
+    "oklch": "oklch(0.8 0.11 300)",
+    "hex": "#c8aefa",
+    "pitch": 82
+  },
+  {
+    "level": 500,
+    "hue": "Violet",
+    "oklch": "oklch(0.72 0.16 300)",
+    "hex": "#b58bf9",
+    "pitch": 70
+  },
+  {
+    "level": 600,
+    "hue": "Violet",
+    "oklch": "oklch(0.62 0.14 300)",
+    "hex": "#9470cd",
+    "pitch": 58
+  },
+  {
+    "level": 700,
+    "hue": "Violet",
+    "oklch": "oklch(0.53 0.12 300)",
+    "hex": "#775aa6",
+    "pitch": 46
+  },
+  {
+    "level": 800,
+    "hue": "Violet",
+    "oklch": "oklch(0.42 0.09 300)",
+    "hex": "#554077",
+    "pitch": 34
+  },
+  {
+    "level": 900,
+    "hue": "Violet",
+    "oklch": "oklch(0.31 0.07 300)",
+    "hex": "#36274e",
+    "pitch": 22
+  },
+  {
+    "level": 100,
+    "hue": "Orchid",
+    "oklch": "oklch(0.97 0.02 330)",
+    "hex": "#fdf1fc",
+    "pitch": 113
+  },
+  {
+    "level": 200,
+    "hue": "Orchid",
+    "oklch": "oklch(0.92 0.04 330)",
+    "hex": "#f5dcf2",
+    "pitch": 101
+  },
+  {
+    "level": 300,
+    "hue": "Orchid",
+    "oklch": "oklch(0.86 0.08 330)",
+    "hex": "#f0bfea",
+    "pitch": 89
+  },
+  {
+    "level": 400,
+    "hue": "Orchid",
+    "oklch": "oklch(0.8 0.11 330)",
+    "hex": "#e6a4e0",
+    "pitch": 77
+  },
+  {
+    "level": 500,
+    "hue": "Orchid",
+    "oklch": "oklch(0.73 0.16 330)",
+    "hex": "#df7fd7",
+    "pitch": 65
+  },
+  {
+    "level": 600,
+    "hue": "Orchid",
+    "oklch": "oklch(0.63 0.14 330)",
+    "hex": "#b767b1",
+    "pitch": 53
+  },
+  {
+    "level": 700,
+    "hue": "Orchid",
+    "oklch": "oklch(0.54 0.12 330)",
+    "hex": "#955290",
+    "pitch": 41
+  },
+  {
+    "level": 800,
+    "hue": "Orchid",
+    "oklch": "oklch(0.42 0.09 330)",
+    "hex": "#683964",
+    "pitch": 29
+  },
+  {
+    "level": 900,
+    "hue": "Orchid",
+    "oklch": "oklch(0.31 0.07 330)",
+    "hex": "#442241",
+    "pitch": 17
+  }
+]
