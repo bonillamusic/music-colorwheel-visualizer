@@ -355,16 +355,17 @@ def render_slice_worker(args):
 def build_video(
     metadata,
     output_video,
+    frame_dir,
 ):
 
-    timeline = Path("timeline.txt")
+    timeline = Path(frame_dir) / "timeline.txt"
 
     lines = []
 
     for row in metadata:
 
         lines.append(
-            f"file '{row['frame']}'"
+            f"file '{Path(row['frame']).name}'"
         )
 
         lines.append(
@@ -374,7 +375,7 @@ def build_video(
     last = metadata[-1]
 
     lines.append(
-        f"file '{last['frame']}'"
+        f"file '{Path(last['frame']).name}'"
     )
 
     lines.append(
@@ -382,7 +383,7 @@ def build_video(
     )
 
     lines.append(
-        f"file '{last['frame']}'"
+        f"file '{Path(last['frame']).name}'"
     )
 
     timeline.write_text(
@@ -655,6 +656,7 @@ def main():
     build_video(
         enhanced_metadata, 
         args.video,
+        frame_dir,
     )
 
 if __name__ == "__main__":

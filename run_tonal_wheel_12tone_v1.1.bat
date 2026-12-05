@@ -20,7 +20,7 @@ set "INPUT=%INPUT:"=%"
 for %%F in ("%INPUT%") do set "NAME=%%~nF"
 
 set "SCRIPT_DIR=%~dp0"
-set "OUTDIR=%SCRIPT_DIR%videos\%NAME%"
+set "OUTDIR=%SCRIPT_DIR%videos\%NAME%_12tone"
 
 if not exist "%OUTDIR%" mkdir "%OUTDIR%"
 
