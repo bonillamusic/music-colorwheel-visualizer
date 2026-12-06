@@ -44,12 +44,6 @@ WORKER_PROFILE = {
     "bmp_write": 0.0,
 }
 
-PROFILE = {
-    "crossfade_open": 0.0,
-    "crossfade_blend": 0.0,
-    "crossfade_save": 0.0,
-}
-
 def init_worker(
         wheels,
         palette,
@@ -307,50 +301,6 @@ def render_frame(
 
     return render_time, bmp_time
 
-# ------------------------------------------------------------
-# crossfade helper
-# ------------------------------------------------------------
-
-def generate_crossfade_frames(
-    image_a,
-    image_b,
-    output_dir,
-    frame_index,
-    transition_frames,
-):
-
-    global PROFILE
-    PROFILE.setdefault("crossfade_open", 0.0)
-    PROFILE.setdefault("crossfade_blend", 0.0)
-    PROFILE.setdefault("crossfade_save", 0.0)
-
-    t0 = time.perf_counter()
-
-    img_a = Image.open(image_a).convert("RGB")
-    img_b = Image.open(image_b).convert("RGB")
-
-    PROFILE["crossfade_open"] += (time.perf_counter() - t0)
-
-    generated = []
-
-    for i in range(1, transition_frames + 1):
-        alpha = i / (transition_frames + 1)
-
-        t0 = time.perf_counter()
-        blended = Image.blend(img_a, img_b, alpha)
-        PROFILE["crossfade_blend"] += (time.perf_counter() - t0)
-
-        out_path = output_dir / (f"frame_{frame_index:06d}.bmp")
-
-        t0 = time.perf_counter()
-        blended.save(out_path, compress_level=0)
-        PROFILE["crossfade_save"] += (time.perf_counter() - t0)
-
-        generated.append(out_path)
-        frame_index += 1
-
-    return generated, frame_index
-
 def render_slice_worker(args):
 
     index, slice_data, frame_dir, width, height = args
@@ -390,69 +340,52 @@ def render_slice_worker(args):
 def build_video(
     metadata,
     output_video,
-    frame_dir,
+    width,
+    height,
 ):
+    ffmpeg_start = time.perf_counter()
 
-    timeline = Path(frame_dir) / "timeline.txt"
-
-    lines = []
+    proc = subprocess.Popen(
+        [
+            "ffmpeg",
+            "-y",
+            "-f", "rawvideo",
+            "-pix_fmt", "rgb24",
+            "-s", f"{width}x{height}",
+            "-r", str(FPS),
+            "-i", "-",
+            "-c:v", "libx264",
+            "-pix_fmt", "yuv420p",
+            output_video,
+        ],
+        stdin=subprocess.PIPE,
+    )
 
     for row in metadata:
 
-        lines.append(
-            f"file '{Path(row['frame']).name}'"
+        img = Image.open(
+            row["frame"]
+        ).convert("RGB")
+
+        frame_count = max(
+            1,
+            round(row["duration"] * FPS)
         )
 
-        lines.append(
-            f"duration {row['duration']:.6f}"
-        )
+        frame_bytes = img.tobytes()
 
-    last = metadata[-1]
+        for _ in range(frame_count):
+            proc.stdin.write(frame_bytes)
 
-    lines.append(
-        f"file '{Path(last['frame']).name}'"
-    )
-
-    lines.append(
-        f"duration {last['duration']:.6f}"
-    )
-
-    lines.append(
-        f"file '{Path(last['frame']).name}'"
-    )
-
-    timeline.write_text(
-        "\n".join(lines)
-    )
-
-    timeline_duration = 0.0
-    for line in lines:
-        if line.startswith("duration"):
-            timeline_duration += float(line.split()[1])
-
-    ffmpeg_start = time.perf_counter()
-
-    subprocess.run([
-        "ffmpeg",
-        "-y",
-        "-f", "concat",
-        "-safe", "0",
-        "-i", str(timeline),
-        "-fps_mode", "vfr",
-        "-c:v", "libx264",
-        "-pix_fmt", "yuv420p",
-        output_video,
-    ], check=True)
-
-    ffmpeg_time = (
-        time.perf_counter() - ffmpeg_start
-    )
+    proc.stdin.close()
+    proc.wait()
 
     print(
-    f"\nFFmpeg encode took "
-    f"{ffmpeg_time:.2f} seconds"
+        f"\nFFmpeg encode took "
+        f"{time.perf_counter() - ffmpeg_start:.2f} seconds"
     )
-    
+
+
 # ------------------------------------------------------------
 # main
 # ------------------------------------------------------------
@@ -626,132 +559,37 @@ def main():
     print(f"  bmp_write:            {total_bmp_write:.2f}s")
     print()
 
-    rendered_frames = sorted(frame_dir.glob("frame_*.bmp"))
-
-    enhanced_metadata = []
-
-    new_frame_index = len(rendered_frames)
-
     print()
-    print("Generating crossfade frames...")
-    print()
-
-    total_pairs = len(metadata) - 1
-
-    crossfade_start = time.perf_counter()        
-
-    for i in range(len(metadata)):
-
-        if(i < total_pairs and (i == 0 or i % 25 == 0 or i == total_pairs - 1)):
-            print(f"Generating crossfade frames for slice {i + 1} of {total_pairs}")
-
-        row = metadata[i]
-
-        # Determine transition duration dynamically
-        if i < len(metadata) - 1:
-
-            next_row = metadata[i + 1]
-
-            transition_time = min(
-                MAX_FADE_TIME,
-                min(
-                    row["duration"],
-                    next_row["duration"]
-                ) * FADE_FRACTION
-            )
-
-            transition_frames = max(1, round(FPS * transition_time))
-
-        else:
-
-            transition_time = 0.0
-
-        # Reduce static display duration by fade duration
-        base_duration = max(
-            0.0,
-            row["duration"] - transition_time
-        )
-
-        enhanced_metadata.append({
-            **row,
-            "duration": base_duration
-        })
-
-        if i == len(metadata) - 1:
-            continue
-
-        transitions, new_frame_index = generate_crossfade_frames(
-            rendered_frames[i],
-            rendered_frames[i + 1],
-            frame_dir,
-            new_frame_index,
-            transition_frames,
-        )
-
-        fade_duration = (
-            transition_time /
-            transition_frames
-        )
-
-        for tframe in transitions:
-
-            enhanced_metadata.append({
-                "frame": str(tframe),
-                "duration": fade_duration,
-                "start": row["end"],
-                "end": row["end"],
-                "fifths": row["fifths"],
-            })
-
-    crossfade_time = (
-        time.perf_counter() - crossfade_start
-    )
-
     print(
-    f"\nCrossfade generation took "
-    f"{crossfade_time:.2f} seconds"
-)
-
-    print()
-    print("Crossfade breakdown:")
-    print(f"  open:  {PROFILE['crossfade_open']:.2f}s")
-    print(f"  blend: {PROFILE['crossfade_blend']:.2f}s")
-    print(f"  save:  {PROFILE['crossfade_save']:.2f}s")
-    print()
-
-    print()
-    print("Writing metadata...")
-    print()
-    
-    Path(frame_dir / "metadata.json").write_text(
-        json.dumps(enhanced_metadata, indent=2)
+        "Crossfade generation disabled "
+        "(streaming implementation pending)"
     )
 
     print()
     print("Building MKV...")
     print()
 
-    original_duration = sum(row["duration"] for row in metadata)
-    enhanced_duration = sum(row["duration"] for row in enhanced_metadata)
+    original_duration = sum(
+        row["duration"]
+        for row in metadata
+    )
 
     print()
-    print(f"Original duration: {original_duration:.3f} seconds")
-    print(f"Enhanced duration: {enhanced_duration:.3f} seconds")
-    print(f"Difference: {enhanced_duration - original_duration:.3f} seconds")
-    print()
-
-    print(f"Last metadata end: "
-          f"{metadata[-1]['end']:.3f}")
+    print(
+        f"Original duration: "
+        f"{original_duration:.3f} seconds"
+    )
 
     print(
-    "Minimum duration:",
-    min(row["duration"] for row in enhanced_metadata)
-)
+        f"Last metadata end: "
+        f"{metadata[-1]['end']:.3f}"
+    )
 
     build_video(
-        enhanced_metadata, 
+        metadata,
         args.video,
-        frame_dir,
+        args.width,
+        args.height,
     )
 
 if __name__ == "__main__":
