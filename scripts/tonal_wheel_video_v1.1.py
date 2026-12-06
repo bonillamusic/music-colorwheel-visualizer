@@ -8,8 +8,8 @@ import subprocess
 import os
 import time
 from pathlib import Path
-from collections import defaultdict
 from PIL import Image
+import numpy as np
 
 from render_color_piano_roll_v2_5 import (
     parse_musicxml,
@@ -20,6 +20,7 @@ from render_color_piano_roll_v2_5 import (
 
 from conic_gradient import (
     render_conic_gradient,
+    build_angle_indices,
 )
 
 from concurrent.futures import (ProcessPoolExecutor, as_completed)
@@ -28,43 +29,52 @@ from concurrent.futures import (ProcessPoolExecutor, as_completed)
 # CONFIG
 # ------------------------------------------------------------
 
-FRAME_WIDTH = 256
-FRAME_HEIGHT = 144
 FPS = 60
 WHEEL_ROTATION = 270  # degrees
 MAX_FADE_TIME = 0.15 # seconds
 FADE_FRACTION = 0.25
 
-# canonical PC names for debugging only
-PC_NAMES = {
-    0: "C",
-    1: "Db",
-    2: "D",
-    3: "Eb",
-    4: "E",
-    5: "F",
-    6: "F#",
-    7: "G",
-    8: "Ab",
-    9: "A",
-    10: "Bb",
-    11: "B",
+WORKER_WHEELS = None
+WORKER_PALETTE = None
+WORKER_HUES = None
+WORKER_FALLBACKS = None
+WORKER_PROFILE = {
+    "build_stops": 0.0,
+    "render_conic_gradient": 0.0,
+    "bmp_write": 0.0,
 }
 
-# ------------------------------------------------------------
-# OKLCH helpers
-# ------------------------------------------------------------
+PROFILE = {
+    "crossfade_open": 0.0,
+    "crossfade_blend": 0.0,
+    "crossfade_save": 0.0,
+}
 
-def parse_oklch(s):
-    inside = s[s.find("(")+1:-1]
-    l, c, h = inside.split()
-    return float(l), float(c), float(h)
+def init_worker(
+        wheels,
+        palette,
+        hue_by_pc,
+        palette_fallbacks,
+        width,
+        height,
+        lut_size,
+):
+    global WORKER_WHEELS
+    global WORKER_PALETTE
+    global WORKER_HUES
+    global WORKER_FALLBACKS
 
-print()
-print("=" * 60)
-print("TONAL WHEEL VIDEO GENERATOR")
-print("=" * 60)
-print()
+    WORKER_WHEELS = wheels
+    WORKER_PALETTE = palette
+    WORKER_HUES = hue_by_pc
+    WORKER_FALLBACKS = palette_fallbacks
+
+    build_angle_indices(
+        width,
+        height,
+        WHEEL_ROTATION,
+        lut_size,
+    )
 
 # ------------------------------------------------------------
 # wheel geometry
@@ -106,63 +116,80 @@ def build_hue_lookup(palette):
 
     return hue_by_pc
 
-# ------------------------------------------------------------
-# key lookup
-# ------------------------------------------------------------
+def build_palette_fallbacks(palette):
+    fallback = {}
 
-def fifths_at_time(qpos, key_events):
+    for pc in range(12):
+        candidates = [
+            midi
+            for midi in palette
+            if midi % 12 == pc
+        ]
 
-    current = 0
+        fallback[pc] = sorted(candidates)
 
-    for q, fifths in key_events:
-
-        if q <= qpos:
-            current = fifths
-        else:
-            break
-
-    return current
+    return fallback
 
 # ------------------------------------------------------------
 # slices
 # ------------------------------------------------------------
 
 def build_slices(notes, key_events):
+    # Collect all slice boundaries
+    boundaries = sorted({
+        t
+        for n in notes
+        for t in (n.start_q, n.start_q + n.dur_q)
+    })
 
-    boundaries = set()
+    # Build note events
+    events = []
 
-    for n in notes:
+    for idx, n in enumerate(notes):
+        events.append((n.start_q, 1, idx, n)) # start
+        events.append((n.start_q + n.dur_q, 0, idx, n)) # end
 
-        boundaries.add(n.start_q)
-        boundaries.add(n.start_q + n.dur_q)
+    # End events before start events at the same timestamp
+    events.sort(key=lambda e: (e[0], e[1]))
 
-    boundaries = sorted(boundaries)
+    active = {}
+    event_idx = 0
+
+    # Key-signature sweep state
+    key_idx = 0
+    current_fifths = 0
 
     slices = []
+    
+    for t0, t1 in zip(boundaries, boundaries[1:]):
 
-    for i in range(len(boundaries) - 1):
+        # Advance key signature
+        while (
+            key_idx < len(key_events)
+            and key_events[key_idx][0] <= t0
+        ):
+            current_fifths = key_events[key_idx][1]
+            key_idx += 1
 
-        t0 = boundaries[i]
-        t1 = boundaries[i + 1]
+        # Advance note events        #
+        while (
+            event_idx < len(events)
+            and events[event_idx][0] <= t0
+        ):
+            _, typ, note_id, note = events[event_idx]
 
-        if t1 <= t0:
-            continue
+            if typ == 1:
+                active[note_id] = note.midi
+            else:
+                active.pop(note_id, None)
 
-        active = []
-
-        for n in notes:
-
-            ns = n.start_q
-            ne = n.start_q + n.dur_q
-
-            if ns <= t0 < ne:
-                active.append(n)
+            event_idx += 1
 
         slices.append({
             "start_q": t0,
             "end_q": t1,
-            "active": active,
-            "fifths": fifths_at_time(t0, key_events),
+            "active_midis": tuple(active.values()),
+            "fifths": current_fifths,
         })
 
     return slices
@@ -176,50 +203,41 @@ def build_stops(
     wheel,
     palette,
     hue_by_pc,
+    palette_fallbacks,
 ):
-    active_notes = slice_data["active"]
+    active_midis = slice_data["active_midis"]
     fifths = slice_data["fifths"]
 
     geom = wheel[fifths]
 
     stops = []
-
     active_pcs = set()
 
-    for n in active_notes:
+    for midi in active_midis:
 
-        midi = n.midi
         pc = midi % 12
-
         active_pcs.add(pc)
 
         row = palette.get(midi)
 
         if row is None:
+            candidates = palette_fallbacks[pc]
 
-            candidates = [
-                p
-                for p in palette
-                if p % 12 == pc
-            ]
-
-            midi2 = min(
+            midi = min(
                 candidates,
                 key=lambda p: abs(p - midi)
             )
 
-            row = palette[midi2]
-
-        pos = geom[pc]
+            row = palette[midi]
 
         stops.append(
             (
-                pos,
+                geom[pc],
                 (
                     row["_L"],
                     row["_C"],
                     row["_H"],
-                )
+                ),
             )
         )
 
@@ -230,23 +248,18 @@ def build_stops(
         if pc in active_pcs:
             continue
 
-        pos = geom[pc]
-        hue = hue_by_pc[pc]
-
         stops.append(
             (
-                pos,
+                geom[pc],
                 (
                     0.0,
                     0.0,
-                    hue,
-                )
+                    hue_by_pc[pc],
+                ),
             )
         )
 
     stops.sort(key=lambda x: x[0])
-
-    # force closure
 
     first_color = stops[0][1]
 
@@ -257,20 +270,13 @@ def build_stops(
         )
     )
 
-    angle_stops = []
-
-    for pos, color in stops:
-
-        angle = pos * (360.0 / 42.0)
-
-        angle_stops.append(
-            (
-                angle,
-                color,
-            )
+    return [
+        (
+            pos * (360.0 / 42.0),
+            color,
         )
-
-    return angle_stops
+        for pos, color in stops
+    ]
 
 # ------------------------------------------------------------
 # frame rendering
@@ -278,10 +284,11 @@ def build_stops(
 
 def render_frame(
     stops,
-    out_png,
+    out_bmp,
     width,
     height,
 ):
+    t0 = time.perf_counter()
 
     image = render_conic_gradient(
         width,
@@ -290,7 +297,15 @@ def render_frame(
         stops,
     )
 
-    image.save(out_png)
+    render_time = time.perf_counter() - t0
+
+    t0 = time.perf_counter()
+
+    image.save(out_bmp, compress_level=0)
+
+    bmp_time = time.perf_counter() - t0
+
+    return render_time, bmp_time
 
 # ------------------------------------------------------------
 # crossfade helper
@@ -303,50 +318,70 @@ def generate_crossfade_frames(
     frame_index,
     transition_frames,
 ):
+
+    global PROFILE
+    PROFILE.setdefault("crossfade_open", 0.0)
+    PROFILE.setdefault("crossfade_blend", 0.0)
+    PROFILE.setdefault("crossfade_save", 0.0)
+
+    t0 = time.perf_counter()
+
     img_a = Image.open(image_a).convert("RGB")
     img_b = Image.open(image_b).convert("RGB")
+
+    PROFILE["crossfade_open"] += (time.perf_counter() - t0)
 
     generated = []
 
     for i in range(1, transition_frames + 1):
         alpha = i / (transition_frames + 1)
+
+        t0 = time.perf_counter()
         blended = Image.blend(img_a, img_b, alpha)
-        out_path = output_dir / (f"frame_{frame_index:06d}.png")
-        blended.save(out_path)
+        PROFILE["crossfade_blend"] += (time.perf_counter() - t0)
+
+        out_path = output_dir / (f"frame_{frame_index:06d}.bmp")
+
+        t0 = time.perf_counter()
+        blended.save(out_path, compress_level=0)
+        PROFILE["crossfade_save"] += (time.perf_counter() - t0)
+
         generated.append(out_path)
         frame_index += 1
 
     return generated, frame_index
 
 def render_slice_worker(args):
-    (
-        index,
-        slice_data,
-        wheels,
-        palette,
-        hue_by_pc,
-        frame_dir,
-        width,
-        height
-    ) = args
+
+    index, slice_data, frame_dir, width, height = args
+    
+    t0 = time.perf_counter()
 
     stops = build_stops(
         slice_data,
-        wheels,
-        palette,
-        hue_by_pc,
+        WORKER_WHEELS,
+        WORKER_PALETTE,
+        WORKER_HUES,
+        WORKER_FALLBACKS,
     )
 
-    png = Path(frame_dir) / (f"frame_{index:06d}.png")
+    build_stops_time = time.perf_counter() - t0
 
-    render_frame(
+    bmp = Path(frame_dir) / (f"frame_{index:06d}.bmp")
+
+    render_time, bmp_time = render_frame(
         stops,
-        png,
+        bmp,
         width,
         height,
     )
 
-    return str(png)
+    return {
+        "bmp": str(bmp),
+        "build_stops": build_stops_time,
+        "render": render_time,
+        "bmp_write": bmp_time,
+    }
 
 # ------------------------------------------------------------
 # video
@@ -395,6 +430,8 @@ def build_video(
         if line.startswith("duration"):
             timeline_duration += float(line.split()[1])
 
+    ffmpeg_start = time.perf_counter()
+
     subprocess.run([
         "ffmpeg",
         "-y",
@@ -407,6 +444,15 @@ def build_video(
         output_video,
     ], check=True)
 
+    ffmpeg_time = (
+        time.perf_counter() - ffmpeg_start
+    )
+
+    print(
+    f"\nFFmpeg encode took "
+    f"{ffmpeg_time:.2f} seconds"
+    )
+    
 # ------------------------------------------------------------
 # main
 # ------------------------------------------------------------
@@ -452,6 +498,12 @@ def main():
         default=240,
     )
 
+    ap.add_argument(
+        "--lut_size",
+        type=int,
+        default=4096
+    )
+
     args = ap.parse_args()
 
     palette = build_palette_lookup(
@@ -473,6 +525,8 @@ def main():
     print(f"Loaded {len(notes)} notes from {args.musicxml}")
     print(f"Found {len(key_events)} key events from {args.musicxml}")
 
+    palette_fallbacks = build_palette_fallbacks(palette)
+
     slices = build_slices(
         notes,
         key_events,
@@ -492,8 +546,8 @@ def main():
         exist_ok=True,
     )
 
-    for png in frame_dir.glob("frame_*.png"):
-        png.unlink()
+    for bmp in frame_dir.glob("frame_*.bmp"):
+        bmp.unlink()
 
     metadata = []
 
@@ -505,9 +559,6 @@ def main():
         (
             i,
             s,
-            wheels,
-            palette,
-            hue_by_pc,
             str(frame_dir),
             args.width,
             args.height,
@@ -519,27 +570,47 @@ def main():
         start_sec = q2s(s["start_q"])
         end_sec = q2s(s["end_q"])
         metadata.append({
-            "frame": str(frame_dir / f"frame_{i:06d}.png"),
+            "frame": str(frame_dir / f"frame_{i:06d}.bmp"),
             "duration": end_sec - start_sec,
             "start": start_sec,
             "end": end_sec,
             "fifths": s["fifths"],
         })
 
-    workers = max(1, os.cpu_count() // 2)
+    workers = max(1, os.cpu_count() - 1)
 
     render_start = time.perf_counter()
 
-    with ProcessPoolExecutor(max_workers=workers) as executor:
+    with ProcessPoolExecutor(
+        max_workers=workers,
+        initializer=init_worker,
+        initargs=(
+            wheels,
+            palette,
+            hue_by_pc,
+            palette_fallbacks,
+            args.width,
+            args.height,
+            args.lut_size,
+        ),
+    ) as executor:
         futures = [
             executor.submit(render_slice_worker, item)
             for item in work_items
         ]
 
+        total_build_stops = 0.0
+        total_render = 0.0
+        total_bmp_write = 0.0
         completed = 0
 
         for future in as_completed(futures):
-            future.result()
+            result = future.result()
+
+            total_build_stops += result["build_stops"]
+            total_render += result["render"]
+            total_bmp_write += result["bmp_write"]
+
             completed += 1
             if (completed == 1 or completed % 25 == 0 or completed == len(futures)):
                 print(f"Rendered {completed} of {len(futures)} frames")
@@ -548,7 +619,14 @@ def main():
         f"\nRendering took "
         f"{time.perf_counter() - render_start:.1f} seconds"
     )
-    rendered_frames = sorted(frame_dir.glob("frame_*.png"))
+    print()
+    print("Rendering breakdown:")
+    print(f"  build_stops:          {total_build_stops:.2f}s")
+    print(f"  render_conic_gradient:{total_render:.2f}s")
+    print(f"  bmp_write:            {total_bmp_write:.2f}s")
+    print()
+
+    rendered_frames = sorted(frame_dir.glob("frame_*.bmp"))
 
     enhanced_metadata = []
 
@@ -560,11 +638,12 @@ def main():
 
     total_pairs = len(metadata) - 1
 
-    for i in range(len(metadata)):
-        if(i < total_pairs and (i == 0 or i % 10 == 0 or i == total_pairs - 1)):
-            print(f"Generating crossfade frames for slice {i + 1} of {total_pairs}")
+    crossfade_start = time.perf_counter()        
 
     for i in range(len(metadata)):
+
+        if(i < total_pairs and (i == 0 or i % 25 == 0 or i == total_pairs - 1)):
+            print(f"Generating crossfade frames for slice {i + 1} of {total_pairs}")
 
         row = metadata[i]
 
@@ -623,7 +702,23 @@ def main():
                 "end": row["end"],
                 "fifths": row["fifths"],
             })
-    
+
+    crossfade_time = (
+        time.perf_counter() - crossfade_start
+    )
+
+    print(
+    f"\nCrossfade generation took "
+    f"{crossfade_time:.2f} seconds"
+)
+
+    print()
+    print("Crossfade breakdown:")
+    print(f"  open:  {PROFILE['crossfade_open']:.2f}s")
+    print(f"  blend: {PROFILE['crossfade_blend']:.2f}s")
+    print(f"  save:  {PROFILE['crossfade_save']:.2f}s")
+    print()
+
     print()
     print("Writing metadata...")
     print()
