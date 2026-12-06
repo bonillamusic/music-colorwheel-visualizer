@@ -23,7 +23,9 @@ python conic_gradient.py \
 import argparse
 import math
 import re
+import numpy as np
 from PIL import Image
+from functools import lru_cache
 
 
 # ------------------------------------------------------------
@@ -189,54 +191,102 @@ def interpolate_oklch(color1, color2, t):
     return (l, c, h)
 
 
-# ------------------------------------------------------------
-# Color lookup
-# ------------------------------------------------------------
+@lru_cache(maxsize=16)
+def build_angle_indices(
+    width: int,
+    height: int,
+    rotation: float,
+    lut_size: int,
+):
+    """
+    Build and cache the angle→LUT-index map.
 
-def color_at_angle(angle, stops):
-    angle %= 360.0
+    This depends only on geometry,
+    not on the harmonic content.
+    """
 
-    for i in range(len(stops) - 1):
-        a1, c1 = stops[i]
-        a2, c2 = stops[i + 1]
+    cx = width / 2.0
+    cy = height / 2.0
 
-        if a1 <= angle <= a2:
-            if a2 == a1:
-                return oklch_to_rgb(*c2)
+    x = np.arange(width, dtype=np.float32) - cx
+    y = np.arange(height, dtype=np.float32) - cy
 
-            t = (angle - a1) / (a2 - a1)
+    xx, yy = np.meshgrid(x, y)
 
-            color = interpolate_oklch(c1, c2, t)
+    angles = np.degrees(
+        np.arctan2(yy, xx)
+    )
 
-            return oklch_to_rgb(*color)
+    angles = (
+        angles + 360.0 - rotation
+    ) % 360.0
 
-    return oklch_to_rgb(*stops[-1][1])
+    lut_scale = lut_size / 360.0
 
+    return np.minimum(
+        (angles * lut_scale).astype(np.uint16),
+        lut_size - 1
+    )
 
 # ------------------------------------------------------------
 # Rendering
 # ------------------------------------------------------------
 
-def render_conic_gradient(width, height, rotation, stops):
-    image = Image.new("RGB", (width, height))
-    pixels = image.load()
+def render_conic_gradient(
+    width,
+    height,
+    rotation,
+    stops,
+):
+    LUT_SIZE = 4096
 
-    cx = width / 2.0
-    cy = height / 2.0
+    lut = np.empty(
+        (LUT_SIZE, 3),
+        dtype=np.uint8,
+    )
 
-    for y in range(height):
-        for x in range(width):
-            dx = x - cx
-            dy = y - cy
+    stop_idx = 0
 
-            angle = math.degrees(math.atan2(dy, dx))
+    for i in range(LUT_SIZE):
 
-            angle = (angle + 360.0 - rotation) % 360.0
+        angle = i * 360.0 / LUT_SIZE
 
-            pixels[x, y] = color_at_angle(angle, stops)
+        while (
+            stop_idx < len(stops) - 2
+            and angle > stops[stop_idx + 1][0]
+        ):
+            stop_idx += 1
 
-    return image
+        a1, c1 = stops[stop_idx]
+        a2, c2 = stops[stop_idx + 1]
 
+        if a2 == a1:
+            lut[i] = oklch_to_rgb(*c2)
+            continue
+
+        t = (angle - a1) / (a2 - a1)
+
+        color = interpolate_oklch(
+            c1,
+            c2,
+            t,
+        )
+
+        lut[i] = oklch_to_rgb(*color)
+
+    indices = build_angle_indices(
+        width,
+        height,
+        rotation,
+        LUT_SIZE,
+    )
+
+    image_array = lut[indices]
+
+    return Image.fromarray(
+        image_array,
+        "RGB",
+    )
 
 # ------------------------------------------------------------
 # Main
@@ -279,6 +329,10 @@ def main():
         raise ValueError("Width and height must be positive")
 
     rotation, stops = parse_conic_gradient(args.css)
+    print("rotation:", rotation)
+
+    for angle, color in stops:
+        print(angle, color)
 
     image = render_conic_gradient(
         args.width,
@@ -290,7 +344,6 @@ def main():
     image.save(args.output)
 
     print(f"Saved {args.output}")
-
 
 if __name__ == "__main__":
     main()
