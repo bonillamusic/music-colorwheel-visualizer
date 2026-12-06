@@ -363,17 +363,11 @@ def render_chunk(
     frame_dir,
 ):
     
-    # Phase 2 experiment:
-    # Preserve existing xfade timing logic, but extend
-    # each input clip by its outgoing fade duration so
-    # the overlap has time to consume.
-
-    test_metadata = metadata
-
+    # Extend each input by its outgoing fade duration so the overlap has time to render.
     # Special case: chunk contains only one slice.
 
-    if len(test_metadata) == 1:
-        row = test_metadata[0]
+    if len(metadata) == 1:
+        row = metadata[0]
 
         cmd = [
             "ffmpeg",
@@ -408,8 +402,7 @@ def render_chunk(
         return
 
     print()
-    print("PHASE 3A TEST")
-    print(f"Using {len(test_metadata)} slices")
+    print(f"Using {len(metadata)} slices")
     print()
 
     #
@@ -417,14 +410,14 @@ def render_chunk(
     #
     fade_durations = []
 
-    for i in range(len(test_metadata) - 1):
+    for i in range(len(metadata) - 1):
 
         current_duration = (
-            test_metadata[i]["duration"]
+            metadata[i]["duration"]
         )
 
         next_duration = (
-            test_metadata[i + 1]["duration"]
+            metadata[i + 1]["duration"]
         )
 
         fade_time = min(
@@ -456,7 +449,7 @@ def render_chunk(
     # Input duration is extended by the
     # outgoing fade duration.
     #
-    for i, row in enumerate(test_metadata):
+    for i, row in enumerate(metadata):
 
         input_duration = (
             row["duration"]
@@ -477,7 +470,7 @@ def render_chunk(
     #
     # First transition.
     #
-    offset = test_metadata[0]["duration"]
+    offset = metadata[0]["duration"]
 
     filter_parts.append(
         "[0:v][1:v]"
@@ -492,9 +485,9 @@ def render_chunk(
     #
     # Remaining transitions.
     #
-    for i in range(1, len(test_metadata) - 1):
+    for i in range(1, len(metadata) - 1):
 
-        running_offset +=test_metadata[i]["duration"]
+        running_offset +=metadata[i]["duration"]
 
         filter_parts.append(
             f"[v{i}][{i+1}:v]"
@@ -510,7 +503,7 @@ def render_chunk(
 
     original_duration = sum(
         row["duration"]
-        for row in test_metadata
+        for row in metadata
     )
 
     total_fade_time = sum(
@@ -525,7 +518,7 @@ def render_chunk(
     graph_file.write_text(
         "\n".join([
             f"Chunk file: {Path(output_video).name}",
-            f"Slice count: {len(test_metadata)}",
+            f"Slice count: {len(metadata)}",
             f"Original duration: {original_duration:.12f}",
             f"Total fade time: {total_fade_time:.12f}",
             "",
@@ -538,7 +531,7 @@ def render_chunk(
         "-filter_complex",
         filter_graph,
         "-map",
-        f"[v{len(test_metadata)-1}]",
+        f"[v{len(metadata)-1}]",
         "-c:v",
         "libx264",
         "-pix_fmt",
@@ -546,46 +539,7 @@ def render_chunk(
         output_video,
     ])
 
-    print("Fade durations:")
-    print()
-
     total_fade_time = 0.0
-
-    for i, fade in enumerate(fade_durations[:-1]):
-
-        total_fade_time += fade
-
-        print(
-            f"{i:03d} -> {i+1:03d} : "
-            f"{fade:.6f}s"
-        )
-
-    print()
-    print(
-        f"Total fade time: "
-        f"{total_fade_time:.6f}s"
-    )
-
-    original_duration = sum(
-        row["duration"]
-        for row in test_metadata
-    )
-
-    expected_duration = (
-        original_duration
-    )
-
-    print(
-        f"Original duration: "
-        f"{original_duration:.6f}s"
-    )
-
-    print(
-        f"Expected duration: "
-        f"{expected_duration:.6f}s"
-    )
-
-    print()
 
     ffmpeg_start = (
         time.perf_counter()
@@ -607,6 +561,165 @@ def render_chunk(
         f"{ffmpeg_time:.2f} seconds"
     )
 
+def crossfade_chunk_videos(
+    chunk_metadata,
+    output_video,
+    frame_dir,
+):
+    #
+    # Special case:
+    # Only one chunk was rendered.
+    #
+    if len(chunk_metadata) == 1:
+
+        shutil.copy2(
+            chunk_metadata[0]["video"],
+            output_video,
+        )
+
+        return
+
+    chunk_fade_time = (
+        MAX_FADE_FRAMES / FPS
+    )
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+    ]
+
+    #
+    # Add chunk videos as inputs.
+    #
+    for row in chunk_metadata:
+
+        cmd.extend([
+            "-i",
+            row["video"],
+        ])
+
+    filter_parts = []
+
+    #
+    # Pad every chunk except the final one.
+    #
+    last_index = (
+        len(chunk_metadata) - 1
+    )
+
+    for i in range(last_index):
+
+        filter_parts.append(
+            f"[{i}:v]"
+            f"tpad="
+            f"stop_mode=clone:"
+            f"stop_duration={chunk_fade_time}"
+            f"[p{i}]"
+        )
+
+    #
+    # First xfade.
+    #
+    offset = (
+        chunk_metadata[0]["duration"]
+        - chunk_fade_time
+    )
+
+    filter_parts.append(
+        "[p0][p1]"
+        f"xfade=transition=fade:"
+        f"duration={chunk_fade_time}:"
+        f"offset={offset}"
+        "[v1]"
+    )
+
+    running_duration = (
+        chunk_metadata[0]["duration"]
+        + chunk_metadata[1]["duration"]
+    )
+
+    #
+    # Remaining xfades.
+    #
+    for i in range(
+        1,
+        len(chunk_metadata) - 1,
+    ):
+
+        offset = (
+            running_duration
+            - chunk_fade_time
+        )
+
+        #
+        # Final transition uses the
+        # raw final chunk stream.
+        #
+        if i + 1 == last_index:
+
+            next_stream = (
+                f"[{last_index}:v]"
+            )
+
+        else:
+
+            next_stream = (
+                f"[p{i+1}]"
+            )
+
+        filter_parts.append(
+            f"[v{i}]"
+            f"{next_stream}"
+            f"xfade=transition=fade:"
+            f"duration={chunk_fade_time}:"
+            f"offset={offset}"
+            f"[v{i+1}]"
+        )
+
+        if i < len(chunk_metadata) - 2:
+
+            running_duration += (
+                chunk_metadata[i + 1]["duration"]
+            )
+
+    filter_graph = ";".join(
+        filter_parts
+    )
+
+    graph_file = (
+        Path(frame_dir)
+        / "final_video_filter.txt"
+    )
+
+    graph_file.write_text(
+        filter_graph,
+        encoding="utf-8",
+    )
+
+    cmd.extend([
+        "-filter_complex",
+        filter_graph,
+        "-map",
+        f"[v{last_index}]",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        output_video,
+    ])
+
+    subprocess.run(
+        cmd,
+        check=True,
+    )
+
+    #
+    # If chunk_metadata becomes too large for a
+    # single FFmpeg command, recursively render
+    # intermediate chunk groups using the same
+    # crossfade helper.
+    #
+
 def build_video(
     metadata,
     output_video,
@@ -626,7 +739,7 @@ def build_video(
     print()
     
     # Step 1: Render chunks
-    chunk_files = []
+    chunk_metadata = []
 
     for chunk_index, chunk in enumerate(chunks):
 
@@ -641,44 +754,27 @@ def build_video(
             f"/{len(chunks)}"
         )
 
+        chunk_duration = sum(
+            row["duration"]
+            for row in chunk
+        )
+
         render_chunk(
             chunk,
             str(chunk_file),
             frame_dir,
         )
 
-        chunk_files.append(
-            chunk_file
-        )
+        chunk_metadata.append({
+            "video": str(chunk_file),
+            "duration": chunk_duration
+        })
 
-    # Step 2: Create concat list
-    concat_file = (
-        Path(frame_dir)
-        / "concat_chunks.txt"
-    )
-
-    concat_file.write_text(
-        "\n".join(
-            f"file '{f.name}'"
-            for f in chunk_files
-        ),
-        encoding="utf-8",
-    )
-
-    # Step 3: Concatenate
-    print()
-    print("Concatenating chunks...")
-    print()
-
-    subprocess.run([
-        "ffmpeg",
-        "-y",
-        "-f", "concat",
-        "-safe", "0",
-        "-i", str(concat_file),
-        "-c", "copy",
+    crossfade_chunk_videos(
+        chunk_metadata,
         output_video,
-    ], check=True)
+        frame_dir,
+    )
 
     print()
     print(
