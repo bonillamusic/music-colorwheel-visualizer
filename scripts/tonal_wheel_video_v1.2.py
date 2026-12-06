@@ -340,52 +340,69 @@ def render_slice_worker(args):
 def build_video(
     metadata,
     output_video,
-    width,
-    height,
+    frame_dir,
 ):
-    ffmpeg_start = time.perf_counter()
 
-    proc = subprocess.Popen(
-        [
-            "ffmpeg",
-            "-y",
-            "-f", "rawvideo",
-            "-pix_fmt", "rgb24",
-            "-s", f"{width}x{height}",
-            "-r", str(FPS),
-            "-i", "-",
-            "-c:v", "libx264",
-            "-pix_fmt", "yuv420p",
-            output_video,
-        ],
-        stdin=subprocess.PIPE,
-    )
+    timeline = Path(frame_dir) / "timeline.txt"
+
+    lines = []
 
     for row in metadata:
 
-        img = Image.open(
-            row["frame"]
-        ).convert("RGB")
-
-        frame_count = max(
-            1,
-            round(row["duration"] * FPS)
+        lines.append(
+            f"file '{Path(row['frame']).name}'"
         )
 
-        frame_bytes = img.tobytes()
+        lines.append(
+            f"duration {row['duration']:.6f}"
+        )
 
-        for _ in range(frame_count):
-            proc.stdin.write(frame_bytes)
+    last = metadata[-1]
 
-    proc.stdin.close()
-    proc.wait()
-
-    print(
-        f"\nFFmpeg encode took "
-        f"{time.perf_counter() - ffmpeg_start:.2f} seconds"
+    lines.append(
+        f"file '{Path(last['frame']).name}'"
     )
 
+    lines.append(
+        f"duration {last['duration']:.6f}"
+    )
 
+    lines.append(
+        f"file '{Path(last['frame']).name}'"
+    )
+
+    timeline.write_text(
+        "\n".join(lines)
+    )
+
+    timeline_duration = 0.0
+    for line in lines:
+        if line.startswith("duration"):
+            timeline_duration += float(line.split()[1])
+
+    ffmpeg_start = time.perf_counter()
+
+    subprocess.run([
+        "ffmpeg",
+        "-y",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", str(timeline),
+        "-fps_mode", "vfr",
+        "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
+        output_video,
+    ], check=True)
+
+    ffmpeg_time = (
+        time.perf_counter() - ffmpeg_start
+    )
+
+    print(
+    f"\nFFmpeg encode took "
+    f"{ffmpeg_time:.2f} seconds"
+    )
+    
 # ------------------------------------------------------------
 # main
 # ------------------------------------------------------------
@@ -564,32 +581,25 @@ def main():
         "Crossfade generation disabled "
         "(streaming implementation pending)"
     )
+    print()
 
     print()
     print("Building MKV...")
     print()
 
-    original_duration = sum(
-        row["duration"]
-        for row in metadata
-    )
+    original_duration = sum(row["duration"] for row in metadata)
 
     print()
-    print(
-        f"Original duration: "
-        f"{original_duration:.3f} seconds"
-    )
+    print(f"Original duration: {original_duration:.3f} seconds")
+    print()
 
-    print(
-        f"Last metadata end: "
-        f"{metadata[-1]['end']:.3f}"
-    )
+    print(f"Last metadata end: "
+          f"{metadata[-1]['end']:.3f}")
 
     build_video(
-        metadata,
+        metadata, 
         args.video,
-        args.width,
-        args.height,
+        frame_dir,
     )
 
 if __name__ == "__main__":
