@@ -1,11 +1,11 @@
-## Priority List
-1. Use all available CPU cores (benchmark)
-2. Reduce ProcessPool pickling using worker initialization
-3. Store active MIDI values instead of note objects
+## Future Goal:
+Eliminate intermediate BMP files.
 
-4. Precompute nearest palette lookups
-5. Add caching for stop-generation structures
-6. Consider piping BMPs directly to FFmpeg (to save writes)
+Goals:
+Reduce disk I/O
+Reduce temporary storage
+Simplify cleanup
+Potentially improve speed
 
 
 

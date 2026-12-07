@@ -1,4 +1,5 @@
 *.mkv
 *.bmp
+*.png
 /videos
 scripts/BACKUP wheel video.py

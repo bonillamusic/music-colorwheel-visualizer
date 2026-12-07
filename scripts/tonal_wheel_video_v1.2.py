@@ -8,6 +8,7 @@ import subprocess
 import os
 import time
 import shutil
+import zipfile
 from pathlib import Path
 from PIL import Image
 import numpy as np
@@ -29,6 +30,7 @@ from concurrent.futures import (ProcessPoolExecutor, as_completed)
 # ------------------------------------------------------------
 # CONFIG
 # ------------------------------------------------------------
+FFMPEG_PRESET = "ultrafast" # Encoding preset; ≈30% faster in benchmark vs. default but makes large files.
 
 FPS = 60
 WHEEL_ROTATION = 270  # degrees
@@ -43,7 +45,7 @@ WORKER_FALLBACKS = None
 WORKER_PROFILE = {
     "build_stops": 0.0,
     "render_conic_gradient": 0.0,
-    "bmp_write": 0.0,
+    "png_write": 0.0,
 }
 
 CHUNK_SIZE = 100
@@ -72,6 +74,51 @@ def init_worker(
         height,
         WHEEL_ROTATION,
         lut_size,
+    )
+
+def archive_frames(frame_dir):
+    frame_dir = Path(frame_dir)
+
+    archive_path = (
+        frame_dir
+        / "frames.zip"
+    )
+
+    png_files = sorted(
+        frame_dir.glob("*.png")
+    )
+
+    if not png_files:
+
+        print(
+            "No PNG frames found."
+        )
+
+        return
+
+    print()
+    print(
+        f"Archiving "
+        f"{len(png_files)} frames..."
+    )
+    print()
+
+    with zipfile.ZipFile(
+        archive_path,
+        "w",
+        compression=zipfile.ZIP_DEFLATED,
+    ) as archive:
+
+        for png_file in png_files:
+
+            archive.write(
+                png_file,
+                arcname=png_file.name,
+            )
+
+    print(
+        f"Archive written to "
+        f"{archive_path.name}"
     )
 
 # ------------------------------------------------------------
@@ -283,7 +330,7 @@ def build_stops(
 
 def render_frame(
     stops,
-    out_bmp,
+    out_png,
     width,
     height,
     # frame_index,      # used only for debugging with ImageDraw
@@ -313,11 +360,11 @@ def render_frame(
         fill=(255, 255, 255)
     )"""
 
-    image.save(out_bmp, compress_level=0)
+    image.save(out_png)
 
-    bmp_time = time.perf_counter() - t0
+    png_time = time.perf_counter() - t0
 
-    return render_time, bmp_time
+    return render_time, png_time
 
 def render_slice_worker(args):
 
@@ -335,28 +382,27 @@ def render_slice_worker(args):
 
     build_stops_time = time.perf_counter() - t0
 
-    bmp = Path(frame_dir) / (f"frame_{index:06d}.bmp")
+    png = Path(frame_dir) / (f"frame_{index:06d}.png")
 
-    render_time, bmp_time = render_frame(
+    render_time, png_time = render_frame(
         stops,
-        bmp,
+        png,
         width,
         height,
         # index,     # used only for debugging with ImageDraw
     )
 
     return {
-        "bmp": str(bmp),
+        "png": str(png),
         "build_stops": build_stops_time,
         "render": render_time,
-        "bmp_write": bmp_time,
+        "png_write": png_time,
     }
 
 # ------------------------------------------------------------
 # video
 # ------------------------------------------------------------
 
-# Phase 3A - render_chunk, new build_video
 def render_chunk(
     metadata,
     output_video,
@@ -534,6 +580,8 @@ def render_chunk(
         f"[v{len(metadata)-1}]",
         "-c:v",
         "libx264",
+        "-preset",
+        FFMPEG_PRESET,
         "-pix_fmt",
         "yuv420p",
         output_video,
@@ -555,10 +603,15 @@ def render_chunk(
         - ffmpeg_start
     )
 
-    print()
+    chunk_duration = sum(
+        row["duration"]
+        for row in metadata
+    )
+
     print(
-        f"FFmpeg encode took "
-        f"{ffmpeg_time:.2f} seconds"
+        f"{Path(output_video).name}: "
+        f"duration = {chunk_duration:.2f}s"
+        f"encode = {ffmpeg_time:.2f}s"
     )
 
 def crossfade_chunk_videos(
@@ -703,6 +756,8 @@ def crossfade_chunk_videos(
         f"[v{last_index}]",
         "-c:v",
         "libx264",
+        "-preset",
+        FFMPEG_PRESET,
         "-pix_fmt",
         "yuv420p",
         output_video,
@@ -737,6 +792,8 @@ def build_video(
     print()
     print(f"Rendering {len(chunks)} chunks...")
     print()
+
+    chunk_start = time.perf_counter()
     
     # Step 1: Render chunks
     chunk_metadata = []
@@ -770,18 +827,45 @@ def build_video(
             "duration": chunk_duration
         })
 
+    chunk_time = (
+        time.perf_counter()
+        - chunk_start
+    )
+
+    print()
+    print(
+        f"Chunk rendering took "
+        f"{chunk_time:.2f} seconds"
+    )
+
+
     crossfade_chunk_videos(
         chunk_metadata,
         output_video,
         frame_dir,
     )
 
+    archive_frames(frame_dir)
+
+    for path in frame_dir.glob("*.png"):
+        path.unlink()
+
+    for path in frame_dir.glob("*.txt"):
+            path.unlink()
+
+    for item in chunk_metadata:
+
+        Path(
+            item["video"]
+        ).unlink(
+            missing_ok=True
+        )
+
     print()
     print(
         f"Final video written to "
         f"{output_video}"
     )
-
 
 # ------------------------------------------------------------
 # main
@@ -905,14 +989,14 @@ def main():
         start_sec = q2s(s["start_q"])
         end_sec = q2s(s["end_q"])
         metadata.append({
-            "frame": str(frame_dir / f"frame_{i:06d}.bmp"),
+            "frame": str(frame_dir / f"frame_{i:06d}.png"),
             "duration": end_sec - start_sec,
             "start": start_sec,
             "end": end_sec,
             "fifths": s["fifths"],
         })
 
-    workers = max(1, os.cpu_count() - 1)
+    workers = 8
 
     render_start = time.perf_counter()
 
@@ -936,7 +1020,7 @@ def main():
 
         total_build_stops = 0.0
         total_render = 0.0
-        total_bmp_write = 0.0
+        total_png_write = 0.0
         completed = 0
 
         for future in as_completed(futures):
@@ -944,28 +1028,25 @@ def main():
 
             total_build_stops += result["build_stops"]
             total_render += result["render"]
-            total_bmp_write += result["bmp_write"]
+            total_png_write += result["png_write"]
 
             completed += 1
             if (completed == 1 or completed % 25 == 0 or completed == len(futures)):
                 print(f"Rendered {completed} of {len(futures)} frames")
 
+    print()
     print(
-        f"\nRendering took "
-        f"{time.perf_counter() - render_start:.1f} seconds"
+        f"Workers: {workers}"
+    )
+    print(
+        f"\nFrame rendering took "
+        f"{time.perf_counter() - render_start:.2f} seconds"
     )
     print()
     print("Rendering breakdown:")
     print(f"  build_stops:          {total_build_stops:.2f}s")
     print(f"  render_conic_gradient:{total_render:.2f}s")
-    print(f"  bmp_write:            {total_bmp_write:.2f}s")
-    print()
-
-    print()
-    print(
-        "Crossfade generation disabled "
-        "(streaming implementation pending)"
-    )
+    print(f"  png_write:            {total_png_write:.2f}s")
     print()
 
     print()
