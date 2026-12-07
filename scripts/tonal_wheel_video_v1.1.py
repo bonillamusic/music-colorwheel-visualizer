@@ -996,7 +996,10 @@ def main():
             "fifths": s["fifths"],
         })
 
-    workers = 8
+    workers = min(
+        8,
+        os.cpu_count(),
+    )
 
     render_start = time.perf_counter()
 
