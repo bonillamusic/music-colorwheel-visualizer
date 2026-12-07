@@ -7,6 +7,8 @@ import json
 import subprocess
 import os
 import time
+import shutil
+import zipfile
 from pathlib import Path
 from PIL import Image
 import numpy as np
@@ -28,11 +30,13 @@ from concurrent.futures import (ProcessPoolExecutor, as_completed)
 # ------------------------------------------------------------
 # CONFIG
 # ------------------------------------------------------------
+FFMPEG_PRESET = "ultrafast" # Encoding preset; ≈30% faster in benchmark vs. default but makes large files.
 
 FPS = 60
 WHEEL_ROTATION = 270  # degrees
-MAX_FADE_TIME = 0.15 # seconds
-FADE_FRACTION = 0.25
+MAX_FADE_FRAMES = 9 # frames
+MAX_FADE_TIME = MAX_FADE_FRAMES / FPS
+FADE_FRACTION = 0.50 # tested to work at 0.45 and above, no idea why ngl
 
 WORKER_WHEELS = None
 WORKER_PALETTE = None
@@ -41,14 +45,10 @@ WORKER_FALLBACKS = None
 WORKER_PROFILE = {
     "build_stops": 0.0,
     "render_conic_gradient": 0.0,
-    "bmp_write": 0.0,
+    "png_write": 0.0,
 }
 
-PROFILE = {
-    "crossfade_open": 0.0,
-    "crossfade_blend": 0.0,
-    "crossfade_save": 0.0,
-}
+CHUNK_SIZE = 100
 
 def init_worker(
         wheels,
@@ -74,6 +74,51 @@ def init_worker(
         height,
         WHEEL_ROTATION,
         lut_size,
+    )
+
+def archive_frames(frame_dir):
+    frame_dir = Path(frame_dir)
+
+    archive_path = (
+        frame_dir
+        / "frames.zip"
+    )
+
+    png_files = sorted(
+        frame_dir.glob("*.png")
+    )
+
+    if not png_files:
+
+        print(
+            "No PNG frames found."
+        )
+
+        return
+
+    print()
+    print(
+        f"Archiving "
+        f"{len(png_files)} frames..."
+    )
+    print()
+
+    with zipfile.ZipFile(
+        archive_path,
+        "w",
+        compression=zipfile.ZIP_DEFLATED,
+    ) as archive:
+
+        for png_file in png_files:
+
+            archive.write(
+                png_file,
+                arcname=png_file.name,
+            )
+
+    print(
+        f"Archive written to "
+        f"{archive_path.name}"
     )
 
 # ------------------------------------------------------------
@@ -136,11 +181,12 @@ def build_palette_fallbacks(palette):
 
 def build_slices(notes, key_events):
     # Collect all slice boundaries
+    
     boundaries = sorted({
-        t
+        round(t, 12)
         for n in notes
         for t in (n.start_q, n.start_q + n.dur_q)
-    })
+        })
 
     # Build note events
     events = []
@@ -284,9 +330,10 @@ def build_stops(
 
 def render_frame(
     stops,
-    out_bmp,
+    out_png,
     width,
     height,
+    # frame_index,      # used only for debugging with ImageDraw
 ):
     t0 = time.perf_counter()
 
@@ -301,55 +348,23 @@ def render_frame(
 
     t0 = time.perf_counter()
 
-    image.save(out_bmp, compress_level=0)
+    # Debug tool: burns frame numbers onto images in case frames get skipped.
 
-    bmp_time = time.perf_counter() - t0
+    """from PIL import ImageDraw
+    from PIL import ImageFont
 
-    return render_time, bmp_time
+    draw = ImageDraw.Draw(image)
+    draw.text(
+        (20,20),
+        str(frame_index),
+        fill=(255, 255, 255)
+    )"""
 
-# ------------------------------------------------------------
-# crossfade helper
-# ------------------------------------------------------------
+    image.save(out_png)
 
-def generate_crossfade_frames(
-    image_a,
-    image_b,
-    output_dir,
-    frame_index,
-    transition_frames,
-):
+    png_time = time.perf_counter() - t0
 
-    global PROFILE
-    PROFILE.setdefault("crossfade_open", 0.0)
-    PROFILE.setdefault("crossfade_blend", 0.0)
-    PROFILE.setdefault("crossfade_save", 0.0)
-
-    t0 = time.perf_counter()
-
-    img_a = Image.open(image_a).convert("RGB")
-    img_b = Image.open(image_b).convert("RGB")
-
-    PROFILE["crossfade_open"] += (time.perf_counter() - t0)
-
-    generated = []
-
-    for i in range(1, transition_frames + 1):
-        alpha = i / (transition_frames + 1)
-
-        t0 = time.perf_counter()
-        blended = Image.blend(img_a, img_b, alpha)
-        PROFILE["crossfade_blend"] += (time.perf_counter() - t0)
-
-        out_path = output_dir / (f"frame_{frame_index:06d}.bmp")
-
-        t0 = time.perf_counter()
-        blended.save(out_path, compress_level=0)
-        PROFILE["crossfade_save"] += (time.perf_counter() - t0)
-
-        generated.append(out_path)
-        frame_index += 1
-
-    return generated, frame_index
+    return render_time, png_time
 
 def render_slice_worker(args):
 
@@ -367,92 +382,491 @@ def render_slice_worker(args):
 
     build_stops_time = time.perf_counter() - t0
 
-    bmp = Path(frame_dir) / (f"frame_{index:06d}.bmp")
+    png = Path(frame_dir) / (f"frame_{index:06d}.png")
 
-    render_time, bmp_time = render_frame(
+    render_time, png_time = render_frame(
         stops,
-        bmp,
+        png,
         width,
         height,
+        # index,     # used only for debugging with ImageDraw
     )
 
     return {
-        "bmp": str(bmp),
+        "png": str(png),
         "build_stops": build_stops_time,
         "render": render_time,
-        "bmp_write": bmp_time,
+        "png_write": png_time,
     }
 
 # ------------------------------------------------------------
 # video
 # ------------------------------------------------------------
 
+def render_chunk(
+    metadata,
+    output_video,
+    frame_dir,
+):
+    
+    # Extend each input by its outgoing fade duration so the overlap has time to render.
+    # Special case: chunk contains only one slice.
+
+    if len(metadata) == 1:
+        row = metadata[0]
+
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-loop", "1",
+            "-t", f"{row['duration']:.9f}",
+            "-i", row["frame"],
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            output_video,
+        ]
+
+        ffmpeg_start = time.perf_counter()
+
+        subprocess.run(
+            cmd,
+            check=True,
+        )
+
+        ffmpeg_time = (
+            time.perf_counter()
+            - ffmpeg_start
+        )
+
+        print(
+            f"Rendered single-slice chunk "
+            f"in {ffmpeg_time:.2f}s"
+        )
+
+        return
+
+    print()
+    print(f"Using {len(metadata)} slices")
+    print()
+
+    #
+    # Calculate fade durations.
+    #
+    fade_durations = []
+
+    for i in range(len(metadata) - 1):
+
+        current_duration = (
+            metadata[i]["duration"]
+        )
+
+        next_duration = (
+            metadata[i + 1]["duration"]
+        )
+
+        fade_time = min(
+            MAX_FADE_TIME,
+            min(
+                current_duration,
+                next_duration,
+            ) * FADE_FRACTION,
+        )
+
+        fade_durations.append(
+            fade_time
+        )
+
+    #
+    # Last clip has no outgoing fade.
+    #
+    fade_durations.append(0.0)
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+    ]
+
+    #
+    # Build FFmpeg inputs.
+    #
+    # IMPORTANT:
+    # Input duration is extended by the
+    # outgoing fade duration.
+    #
+    for i, row in enumerate(metadata):
+
+        input_duration = (
+            row["duration"]
+            + fade_durations[i]
+        )
+
+        cmd.extend([
+            "-loop", "1",
+            "-t", f"{input_duration:.9f}",
+            "-i", row["frame"],
+        ])
+
+    #
+    # Build xfade graph.
+    #
+    filter_parts = []
+
+    #
+    # First transition.
+    #
+    offset = metadata[0]["duration"]
+
+    filter_parts.append(
+        "[0:v][1:v]"
+        f"xfade=transition=fade:"
+        f"duration={fade_durations[0]}:"
+        f"offset={offset}"
+        "[v1]"
+    )
+
+    running_offset = offset
+
+    #
+    # Remaining transitions.
+    #
+    for i in range(1, len(metadata) - 1):
+
+        running_offset +=metadata[i]["duration"]
+
+        filter_parts.append(
+            f"[v{i}][{i+1}:v]"
+            f"xfade=transition=fade:"
+            f"duration={fade_durations[i]}:"
+            f"offset={running_offset}"
+            f"[v{i+1}]"
+        )
+
+    filter_graph = ";".join(
+        filter_parts
+    )
+
+    original_duration = sum(
+        row["duration"]
+        for row in metadata
+    )
+
+    total_fade_time = sum(
+        fade_durations[:-1]
+    )
+
+    graph_file = (
+        Path(frame_dir)
+        / f"{Path(output_video).stem}_filter.txt"
+    )
+
+    graph_file.write_text(
+        "\n".join([
+            f"Chunk file: {Path(output_video).name}",
+            f"Slice count: {len(metadata)}",
+            f"Original duration: {original_duration:.12f}",
+            f"Total fade time: {total_fade_time:.12f}",
+            "",
+            filter_graph,
+        ]),
+        encoding="utf-8",
+    )
+
+    cmd.extend([
+        "-filter_complex",
+        filter_graph,
+        "-map",
+        f"[v{len(metadata)-1}]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        FFMPEG_PRESET,
+        "-pix_fmt",
+        "yuv420p",
+        output_video,
+    ])
+
+    total_fade_time = 0.0
+
+    ffmpeg_start = (
+        time.perf_counter()
+    )
+
+    subprocess.run(
+        cmd,
+        check=True,
+    )
+
+    ffmpeg_time = (
+        time.perf_counter()
+        - ffmpeg_start
+    )
+
+    chunk_duration = sum(
+        row["duration"]
+        for row in metadata
+    )
+
+    print(
+        f"{Path(output_video).name}: "
+        f"duration = {chunk_duration:.2f}s"
+        f"encode = {ffmpeg_time:.2f}s"
+    )
+
+def crossfade_chunk_videos(
+    chunk_metadata,
+    output_video,
+    frame_dir,
+):
+    #
+    # Special case:
+    # Only one chunk was rendered.
+    #
+    if len(chunk_metadata) == 1:
+
+        shutil.copy2(
+            chunk_metadata[0]["video"],
+            output_video,
+        )
+
+        return
+
+    chunk_fade_time = (
+        MAX_FADE_FRAMES / FPS
+    )
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+    ]
+
+    #
+    # Add chunk videos as inputs.
+    #
+    for row in chunk_metadata:
+
+        cmd.extend([
+            "-i",
+            row["video"],
+        ])
+
+    filter_parts = []
+
+    #
+    # Pad every chunk except the final one.
+    #
+    last_index = (
+        len(chunk_metadata) - 1
+    )
+
+    for i in range(last_index):
+
+        filter_parts.append(
+            f"[{i}:v]"
+            f"tpad="
+            f"stop_mode=clone:"
+            f"stop_duration={chunk_fade_time}"
+            f"[p{i}]"
+        )
+
+    #
+    # First xfade.
+    #
+    offset = (
+        chunk_metadata[0]["duration"]
+        - chunk_fade_time
+    )
+
+    filter_parts.append(
+        "[p0][p1]"
+        f"xfade=transition=fade:"
+        f"duration={chunk_fade_time}:"
+        f"offset={offset}"
+        "[v1]"
+    )
+
+    running_duration = (
+        chunk_metadata[0]["duration"]
+        + chunk_metadata[1]["duration"]
+    )
+
+    #
+    # Remaining xfades.
+    #
+    for i in range(
+        1,
+        len(chunk_metadata) - 1,
+    ):
+
+        offset = (
+            running_duration
+            - chunk_fade_time
+        )
+
+        #
+        # Final transition uses the
+        # raw final chunk stream.
+        #
+        if i + 1 == last_index:
+
+            next_stream = (
+                f"[{last_index}:v]"
+            )
+
+        else:
+
+            next_stream = (
+                f"[p{i+1}]"
+            )
+
+        filter_parts.append(
+            f"[v{i}]"
+            f"{next_stream}"
+            f"xfade=transition=fade:"
+            f"duration={chunk_fade_time}:"
+            f"offset={offset}"
+            f"[v{i+1}]"
+        )
+
+        if i < len(chunk_metadata) - 2:
+
+            running_duration += (
+                chunk_metadata[i + 1]["duration"]
+            )
+
+    filter_graph = ";".join(
+        filter_parts
+    )
+
+    graph_file = (
+        Path(frame_dir)
+        / "final_video_filter.txt"
+    )
+
+    graph_file.write_text(
+        filter_graph,
+        encoding="utf-8",
+    )
+
+    cmd.extend([
+        "-filter_complex",
+        filter_graph,
+        "-map",
+        f"[v{last_index}]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        FFMPEG_PRESET,
+        "-pix_fmt",
+        "yuv420p",
+        output_video,
+    ])
+
+    subprocess.run(
+        cmd,
+        check=True,
+    )
+
+    #
+    # If chunk_metadata becomes too large for a
+    # single FFmpeg command, recursively render
+    # intermediate chunk groups using the same
+    # crossfade helper.
+    #
+
 def build_video(
     metadata,
     output_video,
     frame_dir,
 ):
-
-    timeline = Path(frame_dir) / "timeline.txt"
-
-    lines = []
-
-    for row in metadata:
-
-        lines.append(
-            f"file '{Path(row['frame']).name}'"
+    chunks = [
+        metadata[i:i + CHUNK_SIZE]
+        for i in range(
+            0,
+            len(metadata),
+            CHUNK_SIZE,
         )
+    ]
 
-        lines.append(
-            f"duration {row['duration']:.6f}"
-        )
+    print()
+    print(f"Rendering {len(chunks)} chunks...")
+    print()
 
-    last = metadata[-1]
-
-    lines.append(
-        f"file '{Path(last['frame']).name}'"
-    )
-
-    lines.append(
-        f"duration {last['duration']:.6f}"
-    )
-
-    lines.append(
-        f"file '{Path(last['frame']).name}'"
-    )
-
-    timeline.write_text(
-        "\n".join(lines)
-    )
-
-    timeline_duration = 0.0
-    for line in lines:
-        if line.startswith("duration"):
-            timeline_duration += float(line.split()[1])
-
-    ffmpeg_start = time.perf_counter()
-
-    subprocess.run([
-        "ffmpeg",
-        "-y",
-        "-f", "concat",
-        "-safe", "0",
-        "-i", str(timeline),
-        "-fps_mode", "vfr",
-        "-c:v", "libx264",
-        "-pix_fmt", "yuv420p",
-        output_video,
-    ], check=True)
-
-    ffmpeg_time = (
-        time.perf_counter() - ffmpeg_start
-    )
-
-    print(
-    f"\nFFmpeg encode took "
-    f"{ffmpeg_time:.2f} seconds"
-    )
+    chunk_start = time.perf_counter()
     
+    # Step 1: Render chunks
+    chunk_metadata = []
+
+    for chunk_index, chunk in enumerate(chunks):
+
+        chunk_file = (
+            Path(frame_dir)
+            / f"chunk_{chunk_index:04d}.mkv"
+        )
+
+        print(
+            f"Rendering chunk "
+            f"{chunk_index + 1}"
+            f"/{len(chunks)}"
+        )
+
+        chunk_duration = sum(
+            row["duration"]
+            for row in chunk
+        )
+
+        render_chunk(
+            chunk,
+            str(chunk_file),
+            frame_dir,
+        )
+
+        chunk_metadata.append({
+            "video": str(chunk_file),
+            "duration": chunk_duration
+        })
+
+    chunk_time = (
+        time.perf_counter()
+        - chunk_start
+    )
+
+    print()
+    print(
+        f"Chunk rendering took "
+        f"{chunk_time:.2f} seconds"
+    )
+
+
+    crossfade_chunk_videos(
+        chunk_metadata,
+        output_video,
+        frame_dir,
+    )
+
+    archive_frames(frame_dir)
+
+    for path in frame_dir.glob("*.png"):
+        path.unlink()
+
+    for path in frame_dir.glob("*.txt"):
+            path.unlink()
+
+    for item in chunk_metadata:
+
+        Path(
+            item["video"]
+        ).unlink(
+            missing_ok=True
+        )
+
+    print()
+    print(
+        f"Final video written to "
+        f"{output_video}"
+    )
+
 # ------------------------------------------------------------
 # main
 # ------------------------------------------------------------
@@ -546,8 +960,13 @@ def main():
         exist_ok=True,
     )
 
-    for bmp in frame_dir.glob("frame_*.bmp"):
-        bmp.unlink()
+    # Removes all files from previous runs.
+
+    for item in frame_dir.iterdir():
+        if item.is_file():
+            item.unlink()
+        elif item.is_dir():
+            shutil.rmtree(item)
 
     metadata = []
 
@@ -570,14 +989,14 @@ def main():
         start_sec = q2s(s["start_q"])
         end_sec = q2s(s["end_q"])
         metadata.append({
-            "frame": str(frame_dir / f"frame_{i:06d}.bmp"),
+            "frame": str(frame_dir / f"frame_{i:06d}.png"),
             "duration": end_sec - start_sec,
             "start": start_sec,
             "end": end_sec,
             "fifths": s["fifths"],
         })
 
-    workers = max(1, os.cpu_count() - 1)
+    workers = 8
 
     render_start = time.perf_counter()
 
@@ -601,7 +1020,7 @@ def main():
 
         total_build_stops = 0.0
         total_render = 0.0
-        total_bmp_write = 0.0
+        total_png_write = 0.0
         completed = 0
 
         for future in as_completed(futures):
@@ -609,147 +1028,42 @@ def main():
 
             total_build_stops += result["build_stops"]
             total_render += result["render"]
-            total_bmp_write += result["bmp_write"]
+            total_png_write += result["png_write"]
 
             completed += 1
             if (completed == 1 or completed % 25 == 0 or completed == len(futures)):
                 print(f"Rendered {completed} of {len(futures)} frames")
 
+    print()
     print(
-        f"\nRendering took "
-        f"{time.perf_counter() - render_start:.1f} seconds"
+        f"Workers: {workers}"
+    )
+    print(
+        f"\nFrame rendering took "
+        f"{time.perf_counter() - render_start:.2f} seconds"
     )
     print()
     print("Rendering breakdown:")
     print(f"  build_stops:          {total_build_stops:.2f}s")
     print(f"  render_conic_gradient:{total_render:.2f}s")
-    print(f"  bmp_write:            {total_bmp_write:.2f}s")
+    print(f"  png_write:            {total_png_write:.2f}s")
     print()
-
-    rendered_frames = sorted(frame_dir.glob("frame_*.bmp"))
-
-    enhanced_metadata = []
-
-    new_frame_index = len(rendered_frames)
-
-    print()
-    print("Generating crossfade frames...")
-    print()
-
-    total_pairs = len(metadata) - 1
-
-    crossfade_start = time.perf_counter()        
-
-    for i in range(len(metadata)):
-
-        if(i < total_pairs and (i == 0 or i % 25 == 0 or i == total_pairs - 1)):
-            print(f"Generating crossfade frames for slice {i + 1} of {total_pairs}")
-
-        row = metadata[i]
-
-        # Determine transition duration dynamically
-        if i < len(metadata) - 1:
-
-            next_row = metadata[i + 1]
-
-            transition_time = min(
-                MAX_FADE_TIME,
-                min(
-                    row["duration"],
-                    next_row["duration"]
-                ) * FADE_FRACTION
-            )
-
-            transition_frames = max(1, round(FPS * transition_time))
-
-        else:
-
-            transition_time = 0.0
-
-        # Reduce static display duration by fade duration
-        base_duration = max(
-            0.0,
-            row["duration"] - transition_time
-        )
-
-        enhanced_metadata.append({
-            **row,
-            "duration": base_duration
-        })
-
-        if i == len(metadata) - 1:
-            continue
-
-        transitions, new_frame_index = generate_crossfade_frames(
-            rendered_frames[i],
-            rendered_frames[i + 1],
-            frame_dir,
-            new_frame_index,
-            transition_frames,
-        )
-
-        fade_duration = (
-            transition_time /
-            transition_frames
-        )
-
-        for tframe in transitions:
-
-            enhanced_metadata.append({
-                "frame": str(tframe),
-                "duration": fade_duration,
-                "start": row["end"],
-                "end": row["end"],
-                "fifths": row["fifths"],
-            })
-
-    crossfade_time = (
-        time.perf_counter() - crossfade_start
-    )
-
-    print(
-    f"\nCrossfade generation took "
-    f"{crossfade_time:.2f} seconds"
-)
-
-    print()
-    print("Crossfade breakdown:")
-    print(f"  open:  {PROFILE['crossfade_open']:.2f}s")
-    print(f"  blend: {PROFILE['crossfade_blend']:.2f}s")
-    print(f"  save:  {PROFILE['crossfade_save']:.2f}s")
-    print()
-
-    print()
-    print("Writing metadata...")
-    print()
-    
-    Path(frame_dir / "metadata.json").write_text(
-        json.dumps(enhanced_metadata, indent=2)
-    )
 
     print()
     print("Building MKV...")
     print()
 
     original_duration = sum(row["duration"] for row in metadata)
-    enhanced_duration = sum(row["duration"] for row in enhanced_metadata)
 
     print()
     print(f"Original duration: {original_duration:.3f} seconds")
-    print(f"Enhanced duration: {enhanced_duration:.3f} seconds")
-    print(f"Difference: {enhanced_duration - original_duration:.3f} seconds")
     print()
 
     print(f"Last metadata end: "
           f"{metadata[-1]['end']:.3f}")
 
-    print(
-    "Minimum duration:",
-    min(row["duration"] for row in enhanced_metadata)
-)
-
     build_video(
-        enhanced_metadata, 
+        metadata, 
         args.video,
         frame_dir,
     )

@@ -44,7 +44,7 @@ echo NAME=%NAME%
 echo OUTDIR=%OUTDIR%
 echo.
 
-python "%SCRIPT_DIR%scripts\tonal_wheel_video_v1.1.py" ^
+python "%SCRIPT_DIR%scripts\tonal_wheel_video_v1.2.py" ^
     "%INPUT%" ^
     "%SCRIPT_DIR%\json\pitch-color-mapping.json" ^
     "%SCRIPT_DIR%\json\12tone-wheel-geometries.json" ^
