@@ -36,7 +36,7 @@ FPS = 60
 WHEEL_ROTATION = 270  # degrees
 MAX_FADE_FRAMES = 9 # frames
 MAX_FADE_TIME = MAX_FADE_FRAMES / FPS
-FADE_FRACTION = 0.50 # tested to work at 0.45 and above, no idea why ngl
+FADE_FRACTION = 0.8 # tested to work at 0.45 and above, no idea why ngl
 
 WORKER_WHEELS = None
 WORKER_PALETTE = None
@@ -333,7 +333,6 @@ def render_frame(
     out_png,
     width,
     height,
-    # frame_index,      # used only for debugging with ImageDraw
 ):
     t0 = time.perf_counter()
 
@@ -347,18 +346,6 @@ def render_frame(
     render_time = time.perf_counter() - t0
 
     t0 = time.perf_counter()
-
-    # Debug tool: burns frame numbers onto images in case frames get skipped.
-
-    """from PIL import ImageDraw
-    from PIL import ImageFont
-
-    draw = ImageDraw.Draw(image)
-    draw.text(
-        (20,20),
-        str(frame_index),
-        fill=(255, 255, 255)
-    )"""
 
     image.save(out_png)
 
@@ -389,7 +376,6 @@ def render_slice_worker(args):
         png,
         width,
         height,
-        # index,     # used only for debugging with ImageDraw
     )
 
     return {
