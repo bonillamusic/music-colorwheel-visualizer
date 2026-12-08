@@ -33,9 +33,8 @@ git clone https://github.com/bonillamusic/music-colorwheel-visualizer.git
 │   ├── 8tone-wheel-geometries.json
 │   └── pitch-color-mapping.json
 ├── roadmap.md
-├── run_tonal_wheel_12tone_v1.2.bat
-├── run_tonal_wheel_8and12_v1.2.bat
-├── run_tonal_wheel_8tone_v1.2.bat
+├── run_tonal_wheel_v1.2.bat
+├── run_tonal_wheel_vTEST.bat
 └── scripts
     ├── conic_gradient.py
     ├── render_color_piano_roll_v2_5.py
