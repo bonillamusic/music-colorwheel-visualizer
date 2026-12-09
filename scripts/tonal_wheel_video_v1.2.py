@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image
 import numpy as np
 
-from render_color_piano_roll_v2_5 import (
+from musicxml_convert import (
     parse_musicxml,
     merge_tied_notes,
     quarters_to_seconds_factory,
@@ -954,8 +954,7 @@ def main():
         args.wheel
     )
 
-    notes_raw, _, tempo_map, _, _, key_events = \
-        parse_musicxml(args.musicxml)
+    notes_raw, tempo_map, key_events = parse_musicxml(args.musicxml)
 
     notes = merge_tied_notes(notes_raw)
     print(f"Loaded {len(notes)} notes from {args.musicxml}")

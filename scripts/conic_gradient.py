@@ -1,92 +1,11 @@
 #!/usr/bin/env python3
 
-"""
-Render a CSS conic-gradient(in oklch ...) to a PNG.
+"""Render OKLCH stops as a conic-gradient image."""
 
-Example:
-
-python conic_gradient.py \
-  --css "conic-gradient(in oklch from 0deg,
-        oklch(0.73 0.16 0) 0%,
-        oklch(0.72 0.16 30) 14%,
-        oklch(0.72 0.16 60) 29%,
-        oklch(0.71 0.16 90) 43%,
-        oklch(0.70 0.16 120) 57%,
-        oklch(0.69 0.16 150) 71%,
-        oklch(0.73 0.16 330) 86%,
-        oklch(0.73 0.16 0) 100%)" \
-  --width 1024 \
-  --height 1024 \
-  --output gradient.png
-"""
-
-import argparse
 import math
-import re
 import numpy as np
 from PIL import Image
 from functools import lru_cache
-
-
-# ------------------------------------------------------------
-# CSS parsing
-# ------------------------------------------------------------
-
-HEADER_RE = re.compile(
-    r"^conic-gradient\s*\(\s*in\s+oklch\s+from\s+([-+]?\d*\.?\d+)deg\s*,",
-    re.IGNORECASE | re.DOTALL,
-)
-
-STOP_RE = re.compile(
-    r"""
-    oklch
-    \s*\(
-        \s*([-+]?\d*\.?\d+)
-        \s+([-+]?\d*\.?\d+)
-        \s+([-+]?\d*\.?\d+)
-        (?:deg)?
-    \s*\)
-    \s+
-    ([-+]?\d*\.?\d+)%
-    """,
-    re.IGNORECASE | re.VERBOSE,
-)
-
-
-def parse_conic_gradient(css):
-    css = " ".join(css.strip().split())
-
-    m = HEADER_RE.match(css)
-
-    if not m:
-        raise ValueError(
-            "Expected: conic-gradient(in oklch from <angle>deg, ...)"
-        )
-
-    rotation = float(m.group(1))
-
-    stops = []
-
-    for match in STOP_RE.finditer(css):
-        l = float(match.group(1))
-        c = float(match.group(2))
-        h = float(match.group(3))
-        percent = float(match.group(4))
-
-        angle = percent * 3.6
-
-        stops.append((angle, (l, c, h)))
-
-    if len(stops) < 2:
-        raise ValueError("At least two color stops are required")
-
-    stops.sort(key=lambda s: s[0])
-
-    first_angle, first_color = stops[0]
-    stops.append((first_angle + 360.0, first_color))
-
-    return rotation, stops
-
 
 # ------------------------------------------------------------
 # OKLCH -> OKLab
@@ -287,63 +206,3 @@ def render_conic_gradient(
         image_array,
         "RGB",
     )
-
-# ------------------------------------------------------------
-# Main
-# ------------------------------------------------------------
-
-def main():
-    parser = argparse.ArgumentParser(
-        description="Render CSS conic-gradient(in oklch ...) to PNG."
-    )
-
-    parser.add_argument(
-        "--css",
-        required=True,
-        help="Full CSS conic-gradient expression",
-    )
-
-    parser.add_argument(
-        "--width",
-        type=int,
-        default=1024,
-        help="Output width",
-    )
-
-    parser.add_argument(
-        "--height",
-        type=int,
-        default=1024,
-        help="Output height",
-    )
-
-    parser.add_argument(
-        "--output",
-        required=True,
-        help="Output PNG filename",
-    )
-
-    args = parser.parse_args()
-
-    if args.width <= 0 or args.height <= 0:
-        raise ValueError("Width and height must be positive")
-
-    rotation, stops = parse_conic_gradient(args.css)
-    print("rotation:", rotation)
-
-    for angle, color in stops:
-        print(angle, color)
-
-    image = render_conic_gradient(
-        args.width,
-        args.height,
-        rotation,
-        stops,
-    )
-
-    image.save(args.output)
-
-    print(f"Saved {args.output}")
-
-if __name__ == "__main__":
-    main()
