@@ -96,12 +96,14 @@ def archive_frames(frame_dir):
 
         return
 
+    progress_width = 30
     print()
     print(
-        f"Archiving "
-        f"{len(png_files)} frames..."
+        f"\rArchiving frames: "
+        f"[{'-' * progress_width}] 0/{len(png_files)}",
+        end="",
+        flush=True,
     )
-    print()
 
     with zipfile.ZipFile(
         archive_path,
@@ -109,13 +111,23 @@ def archive_frames(frame_dir):
         compression=zipfile.ZIP_DEFLATED,
     ) as archive:
 
-        for png_file in png_files:
+        for completed, png_file in enumerate(png_files, start=1):
 
             archive.write(
                 png_file,
                 arcname=png_file.name,
             )
 
+            filled = int(progress_width * completed / len(png_files))
+            bar = "#" * filled + "-" * (progress_width - filled)
+            print(
+                f"\rArchiving frames: "
+                f"[{bar}] {completed}/{len(png_files)}",
+                end="",
+                flush=True,
+            )
+
+    print()
     print(
         f"Archive written to "
         f"{archive_path.name}"
@@ -333,6 +345,8 @@ def render_frame(
     out_png,
     width,
     height,
+    frame_index,
+    test_mode,
 ):
     t0 = time.perf_counter()
 
@@ -347,6 +361,19 @@ def render_frame(
 
     t0 = time.perf_counter()
 
+    if test_mode:
+        from PIL import ImageDraw, ImageFont
+
+        font_size = max(1, int(min(width, height) * 0.05))
+        font = ImageFont.load_default(size=font_size)
+        draw = ImageDraw.Draw(image)
+        draw.text(
+            (20,20),
+            str(frame_index),
+            fill=(255, 255, 255),
+            font=font,
+        )
+
     image.save(out_png)
 
     png_time = time.perf_counter() - t0
@@ -355,7 +382,7 @@ def render_frame(
 
 def render_slice_worker(args):
 
-    index, slice_data, frame_dir, width, height = args
+    index, slice_data, frame_dir, width, height, test_mode = args
     
     t0 = time.perf_counter()
 
@@ -376,6 +403,8 @@ def render_slice_worker(args):
         png,
         width,
         height,
+        index,
+        test_mode,
     )
 
     return {
@@ -904,7 +933,14 @@ def main():
         default=4096
     )
 
+    ap.add_argument(
+        "--test_mode",
+        choices=("True", "False"),
+        default="False",
+    )
+
     args = ap.parse_args()
+    test_mode = args.test_mode == "True"
 
     palette = build_palette_lookup(
         args.palette
@@ -967,6 +1003,7 @@ def main():
             str(frame_dir),
             args.width,
             args.height,
+            test_mode,
         )
         for i, s in enumerate(slices)
     ]
@@ -1020,8 +1057,14 @@ def main():
             total_png_write += result["png_write"]
 
             completed += 1
-            if (completed == 1 or completed % 25 == 0 or completed == len(futures)):
-                print(f"Rendered {completed} of {len(futures)} frames")
+            progress_width = 30
+            filled = int(progress_width * completed / len(futures))
+            bar = "#" * filled + "-" * (progress_width - filled)
+            print(
+                f"\rRendering frames: [{bar}] {completed}/{len(futures)}",
+                end="",
+                flush=True,
+            )
 
     print()
     print(

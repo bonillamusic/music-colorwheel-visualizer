@@ -34,11 +34,10 @@ git clone https://github.com/bonillamusic/music-colorwheel-visualizer.git
 │   └── pitch-color-mapping.json
 ├── roadmap.md
 ├── run_tonal_wheel_v1.2.bat
-├── run_tonal_wheel_vTEST.bat
 └── scripts
     ├── conic_gradient.py
     ├── render_color_piano_roll_v2_5.py
-    └── tonal_wheel_video_v1.1.py
+    └── tonal_wheel_video_v1.2.py
 ```
 
 ## 👥 Contributing

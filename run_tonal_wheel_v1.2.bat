@@ -38,6 +38,17 @@ echo Processing:
 echo %INPUT%
 echo.
 
+set "TEST_MODE=False"
+set "TEST_MODE_CHOICE="
+set /p "TEST_MODE_CHOICE=Enable test mode? (y/N): "
+if /I "%TEST_MODE_CHOICE%"=="Y" (
+    set "TEST_MODE=True"
+    set "WIDTH=426"
+    set "HEIGHT=240"
+    set "LUT_SIZE=1024"
+    goto :CONFIG_DONE
+)
+
 set /p WIDTH=Video width [ex. 3840, 2560, 1920... 3840 used as default]:
 if "%WIDTH%"=="" set "WIDTH=3840"
 
@@ -46,6 +57,8 @@ if "%HEIGHT%"=="" set "HEIGHT=2160"
 
 set /p LUT_SIZE=LUT size [4096 used as default]:
 if "%LUT_SIZE%"=="" set "LUT_SIZE=4096"
+
+:CONFIG_DONE
 echo.
 
 echo INPUT=%INPUT%
@@ -88,7 +101,8 @@ python "%SCRIPT_DIR%scripts\tonal_wheel_video_v1.2.py" ^
     --height %HEIGHT% ^
     --lut_size %LUT_SIZE%^
     --frames "%OUTDIR%" ^
-    --video "%OUTDIR%\%NAME%_%TONE%.mkv"
+    --video "%OUTDIR%\%NAME%_%TONE%.mkv" ^
+    --test_mode %TEST_MODE%
 
 echo Created:
 echo   %OUTDIR%\%NAME%_%TONE%.mkv
